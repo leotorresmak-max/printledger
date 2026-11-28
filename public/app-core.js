@@ -188,6 +188,13 @@
         setTimeout(() => t.classList.remove("show"), 2800);
     }
 
+    function moneyDecimals() { return ["COP", "CLP", "PYG", "ARS", "CRC"].includes((appData.settings.currencyCode || "COP").toUpperCase()) ? 0 : 2; }
+    function roundMoney(v) { const f = Math.pow(10, moneyDecimals()); return Math.round((Number(v) || 0) * f) / f; }
+    function roundPrice(v) {
+        const code = (appData.settings.currencyCode || "COP").toUpperCase();
+        const step = { COP: 100, PYG: 1000, CLP: 10, ARS: 10, CRC: 10 }[code] || 0.01;
+        return roundMoney(Math.ceil((Number(v) || 0) / step - 1e-9) * step);
+    }
     function formatMoney(amount) {
         const code = (appData.settings.currencyCode || "COP").toUpperCase();
         const zero = ["COP", "CLP", "PYG", "ARS", "CRC"].includes(code);
@@ -2253,7 +2260,7 @@
         let subtotal = print3DBaseCost + rawProfit3D + addonsTotalCharge;
         subtotal -= subtotal * (discountPct / 100);
         const taxAmount = subtotal * (taxPct / 100);
-        const finalPrice = Math.ceil((subtotal + taxAmount) / 100) * 100;
+        const finalPrice = roundPrice(subtotal + taxAmount);
         const netProfit = subtotal - baseCost;
 
         setText("resMaterialLabel", isResinPrint ? "💧 Resina de impresión y lavado (" : "🧵 Costo de Filamentos (");
@@ -2292,13 +2299,13 @@
             filamentsUsed,
             gramsTotal: Math.round(totalGrams),
             hoursTotal: Number(totalPrintHours.toFixed(1)),
-            baseCost: Math.round(baseCost),
-            totalPrice: Math.round(finalPrice),
-            profit: Math.round(netProfit),
+            baseCost: roundMoney(baseCost),
+            totalPrice: roundMoney(finalPrice),
+            profit: roundMoney(netProfit),
             costBreakdown: {
-                material: Math.round(materialAll), energy: Math.round(energyCost), machine: Math.round(machineCost),
-                fail: Math.round(failCost), labor: Math.round(laborCost), nfc: Math.round(nfcBaseCostTotal),
-                resin: Math.round(resinBaseCostTotal), extra: Math.round(totalExtra)
+                material: roundMoney(materialAll), energy: roundMoney(energyCost), machine: roundMoney(machineCost),
+                fail: roundMoney(failCost), labor: roundMoney(laborCost), nfc: roundMoney(nfcBaseCostTotal),
+                resin: roundMoney(resinBaseCostTotal), extra: roundMoney(totalExtra)
             },
             calcParams: {
                 printMode: currentPrintMode,

@@ -426,6 +426,7 @@
     });
     if (!yes) { sel.value = from; return; }
     s.currencyCode = to;
+    scaleCalcDefaults();
     if (typeof saveData === "function") saveData();
     alertToast(t(`Moneda cambiada a ${to}. Ajusta tus tarifas y costos.`, `Currency changed to ${to}. Adjust your rates and costs.`));
     const kwh = document.getElementById("cfgKwhCost");
@@ -568,7 +569,28 @@
     });
   }
 
+
+  // Valores de ejemplo del cotizador vienen en pesos colombianos: convertirlos a la moneda de la cuenta.
+  const COP_CALC_DEFAULTS = { calcResinPrintCostL: 120000, calcResinIpaCostL: 25000, calcResinPlateSupplies: 2500, calcNfcUnitCost: 2000, calcNfcClientExtra: 10000, calcResinCostKg: 70000, calcResinSupplies: 500, calcResinClientExtra: 4500, calcStickerSheetCost: 1500, calcExtraCosts: 1200, prtCost: 2200000, manCost: 0 };
+  function convertFromCop(v, code) {
+    if (code === "COP") return v;
+    const x = (v / USD_RATE.COP) * (USD_RATE[code] || 1);
+    return ZERO_DECIMALS.includes(code) ? niceRound(x) : Math.round(x * 100) / 100;
+  }
+  function scaleCalcDefaults() {
+    const code = ((appData.settings && appData.settings.currencyCode) || "COP").toUpperCase();
+    Object.keys(COP_CALC_DEFAULTS).forEach((id) => {
+      const el = document.getElementById(id); if (!el || !COP_CALC_DEFAULTS[id]) return;
+      const auto = el.dataset.tdxAuto != null ? el.dataset.tdxAuto : String(COP_CALC_DEFAULTS[id]);
+      if (String(el.value) !== auto) return; // el usuario ya escribió su propio valor
+      const nv = String(convertFromCop(COP_CALC_DEFAULTS[id], code));
+      el.value = nv; el.defaultValue = nv; el.dataset.tdxAuto = nv;
+    });
+    try { if (typeof calculateQuote === "function") calculateQuote(); } catch (e) {}
+  }
+
   function installHelpers() {
+    scaleCalcDefaults();
     const esc = escHtml;
     const isOwner = () => typeof currentRole === "undefined" || currentRole !== "employee";
 

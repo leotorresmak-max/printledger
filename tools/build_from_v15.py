@@ -132,6 +132,19 @@ core = rep(core, "    function translateElementAttributes(el) {", """    // Guar
 # 12) currency change saves immediately
 core = rep(core, """        s.currencyCode = document.getElementById("cfgCurrency").value || "COP";""", """        s.currencyCode = document.getElementById("cfgCurrency").value || "COP";
         // (la moneda también se guarda sola al cambiarla, ver onchange en cfgCurrency)""")
+# 13) rounding that respects the currency (US$ 7.83 must not become US$ 100)
+core = rep(core, "const finalPrice = Math.ceil((subtotal + taxAmount) / 100) * 100;", "const finalPrice = roundPrice(subtotal + taxAmount);")
+core = rep(core, "    function formatMoney(amount) {", """    function moneyDecimals() { return ["COP", "CLP", "PYG", "ARS", "CRC"].includes((appData.settings.currencyCode || "COP").toUpperCase()) ? 0 : 2; }
+    function roundMoney(v) { const f = Math.pow(10, moneyDecimals()); return Math.round((Number(v) || 0) * f) / f; }
+    function roundPrice(v) {
+        const code = (appData.settings.currencyCode || "COP").toUpperCase();
+        const step = { COP: 100, PYG: 1000, CLP: 10, ARS: 10, CRC: 10 }[code] || 0.01;
+        return roundMoney(Math.ceil((Number(v) || 0) / step - 1e-9) * step);
+    }
+    function formatMoney(amount) {""", count=1)
+_qs = core.index("        currentQuote = {")
+_qe = core.index("            calcParams: {", _qs)
+core = core[:_qs] + core[_qs:_qe].replace("Math.round(", "roundMoney(").replace("gramsTotal: roundMoney(", "gramsTotal: Math.round(") + core[_qe:]
 core = generic(core)
 # rename brand in titles
 core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"PrintLedger | Quotes, Orders & Inventory"').replace('"Gestor de Negocio 3D | Cotizaciones e Inventario"', '"PrintLedger | Cotizaciones e Inventario"')
