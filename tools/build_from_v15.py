@@ -139,7 +139,7 @@ core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"Prin
 # ---- HTML ----
 currencies = ["COP","USD","MXN","ARS","CLP","PEN","BRL","VES","GTQ","CRC","DOP","UYU","BOB","PYG","HNL","NIO","PAB","EUR"]
 html_part = rep(html_part, '<label>Símbolo / Moneda</label>\n                        <input type="text" id="cfgCurrency" value="$ ">',
-    '<label>Moneda de tus precios</label>\n                        <select id="cfgCurrency" data-no-translate onchange="appData.settings.currencyCode=this.value; saveData(); showToast(currentLanguage===\'en\' ? \'Currency updated\' : \'Moneda actualizada\');">' + "".join(f'<option value="{c}">{c}</option>' for c in currencies) + '</select>')
+    '<label>Moneda de tus precios</label>\n                        <select id="cfgCurrency" data-no-translate onchange="TridexCloud.onCurrencyChange(this)">' + "".join(f'<option value="{c}">{c}</option>' for c in currencies) + '</select>')
 core = core.replace('"Símbolo / Moneda": "Symbol / currency"', '"Moneda de tus precios": "Currency for your prices"')
 if '"Moneda de tus precios"' not in core:
     core = rep(core, '"Nombre de tu Empresa 3D":', '"Moneda de tus precios": "Currency for your prices", "Nombre de tu Empresa 3D":')

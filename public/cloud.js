@@ -377,6 +377,58 @@
     return state.account;
   }
 
+  // ---------------- Diálogo de confirmación reutilizable ----------------
+  function confirmDialog({ icon = "ℹ️", title, body, ok, cancel, tone = "warn" }) {
+    return new Promise((resolve) => {
+      const el = modal("tdxConfirm", `
+        <div class="tdx-dialog ${tone}">
+          <div class="tdx-dialog-icon">${icon}</div>
+          <h3>${title}</h3>
+          <div class="tdx-dialog-body">${body}</div>
+          <div class="tdx-acc-actions" style="justify-content:flex-end">
+            <button type="button" class="btn btn-outline btn-sm" id="tdxNo">${cancel || t("Cancelar", "Cancel")}</button>
+            <button type="button" class="btn btn-primary btn-sm" id="tdxYes">${ok || t("Continuar", "Continue")}</button>
+          </div>
+        </div>`);
+      el.querySelector(".tdx-modal-card").classList.add("tdx-narrow");
+      const done = (v) => { closeModal("tdxConfirm"); resolve(v); };
+      el.querySelector("#tdxYes").onclick = () => done(true);
+      el.querySelector("#tdxNo").onclick = () => done(false);
+      el.addEventListener("click", (e) => { if (e.target === el) done(false); });
+      setTimeout(() => el.querySelector("#tdxYes").focus(), 30);
+    });
+  }
+
+  // ---------------- Cambio de moneda con advertencia ----------------
+  async function onCurrencyChange(sel) {
+    const s = appData.settings;
+    const from = (s.currencyCode || "COP").toUpperCase();
+    const to = sel.value;
+    if (from === to) return;
+    const money = (v) => `${Number(v || 0).toLocaleString(lang() === "en" ? "en-US" : "es-CO")} ${from}`;
+    const nPrinters = (appData.printers || []).length, nMat = (appData.filaments || []).length, nSup = (appData.otherMaterials || []).length;
+    const yes = await confirmDialog({
+      icon: "💱",
+      title: t(`¿Cambiar la moneda de ${from} a ${to}?`, `Change currency from ${from} to ${to}?`),
+      body: `<p>${t("Los <b>números que ya guardaste no se convierten</b>. Solo cambia el símbolo que se muestra.", "<b>Saved numbers are not converted</b>. Only the displayed currency changes.")}</p>
+        <p>${t("Por ejemplo, hoy tienes:", "For example, you currently have:")}</p>
+        <ul>
+          <li>${t("Costo de luz", "Power cost")}: <b>${money(s.kwhCost)}</b> ${t("por kWh", "per kWh")}</li>
+          <li>${t("Tarifa de diseño", "Design rate")}: <b>${money(s.designRate)}</b> ${t("por hora", "per hour")}</li>
+          <li>${t("Tarifa de post-proceso", "Post-processing rate")}: <b>${money(s.laborRate)}</b> ${t("por hora", "per hour")}</li>
+        </ul>
+        <p>${t(`Después de cambiar, revisa también el costo de tus <b>${nPrinters} impresora(s)</b>, <b>${nMat} material(es)</b> y <b>${nSup} insumo(s)</b>. Los pedidos anteriores conservan sus valores.`, `After switching, also review the cost of your <b>${nPrinters} printer(s)</b>, <b>${nMat} material(s)</b> and <b>${nSup} supply item(s)</b>. Past orders keep their values.`)}</p>`,
+      ok: t(`Sí, cambiar a ${to}`, `Yes, switch to ${to}`),
+      cancel: t(`No, dejar ${from}`, `No, keep ${from}`)
+    });
+    if (!yes) { sel.value = from; return; }
+    s.currencyCode = to;
+    if (typeof saveData === "function") saveData();
+    alertToast(t(`Moneda cambiada a ${to}. Ajusta tus tarifas y costos.`, `Currency changed to ${to}. Adjust your rates and costs.`));
+    const kwh = document.getElementById("cfgKwhCost");
+    if (kwh) { kwh.scrollIntoView({ behavior: "smooth", block: "center" }); kwh.classList.add("tdx-attn"); setTimeout(() => { kwh.focus(); kwh.select && kwh.select(); }, 400); setTimeout(() => kwh.classList.remove("tdx-attn"), 4000); }
+  }
+
   // ---------------- Barra de precio flotante en el cotizador ----------------
   function setupPriceBar() {
     const box = document.querySelector(".quote-result-box");
@@ -491,6 +543,6 @@
     setupPriceBar();
   }
 
-  window.TridexCloud = { save, allow, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  window.TridexCloud = { save, allow, confirmDialog, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

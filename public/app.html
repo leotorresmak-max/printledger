@@ -2448,7 +2448,7 @@
                     </div>
                     <div class="form-group">
                         <label>Moneda de tus precios</label>
-                        <select id="cfgCurrency" data-no-translate onchange="appData.settings.currencyCode=this.value; saveData(); showToast(currentLanguage==='en' ? 'Currency updated' : 'Moneda actualizada');"><option value="COP">COP</option><option value="USD">USD</option><option value="MXN">MXN</option><option value="ARS">ARS</option><option value="CLP">CLP</option><option value="PEN">PEN</option><option value="BRL">BRL</option><option value="VES">VES</option><option value="GTQ">GTQ</option><option value="CRC">CRC</option><option value="DOP">DOP</option><option value="UYU">UYU</option><option value="BOB">BOB</option><option value="PYG">PYG</option><option value="HNL">HNL</option><option value="NIO">NIO</option><option value="PAB">PAB</option><option value="EUR">EUR</option></select>
+                        <select id="cfgCurrency" data-no-translate onchange="TridexCloud.onCurrencyChange(this)"><option value="COP">COP</option><option value="USD">USD</option><option value="MXN">MXN</option><option value="ARS">ARS</option><option value="CLP">CLP</option><option value="PEN">PEN</option><option value="BRL">BRL</option><option value="VES">VES</option><option value="GTQ">GTQ</option><option value="CRC">CRC</option><option value="DOP">DOP</option><option value="UYU">UYU</option><option value="BOB">BOB</option><option value="PYG">PYG</option><option value="HNL">HNL</option><option value="NIO">NIO</option><option value="PAB">PAB</option><option value="EUR">EUR</option></select>
                     </div>
                 </div>
                 <div class="form-grid">
