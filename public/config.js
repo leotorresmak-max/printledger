@@ -10,7 +10,11 @@ window.TRIDEX_CONFIG = {
   supabaseUrl: "https://vixstljxynxynjlqddfw.supabase.co",
   supabaseAnonKey: "sb_publishable_a6ZWeUO_coZW3_1emtcBzA_VJjcGJ1u",
 
-  // Lemon Squeezy > Store > Products > (producto) > Share > copiar enlace de checkout
+  // Pagos: "polar" usa las funciones billing + polar-webhook de Supabase (ver GUIA.md).
+  // Mientras no esté activado, los botones de pago muestran "Pago aún no configurado".
+  payments: "",
+
+  // (Antiguo) enlaces de Lemon Squeezy; Lemon Squeezy dejó de aceptar tiendas nuevas en nov. 2026.
   checkout: {
     pro_monthly:    "https://TU-TIENDA.lemonsqueezy.com/buy/ID-PRO-MENSUAL",
     pro_yearly:     "https://TU-TIENDA.lemonsqueezy.com/buy/ID-PRO-ANUAL",

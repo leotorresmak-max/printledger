@@ -26,7 +26,7 @@ Esta carpeta convierte tu gestor v15 en una **app web con cuentas, datos en la n
 | PDF con tu logo | | ✓ | ✓ |
 | Modo empleado con PIN | | | ✓ |
 
-Cada cuenta nueva tiene **14 días de Pro gratis sin tarjeta**. Al terminar pasa a Gratis sin perder datos. Los límites de pedidos e impresoras se verifican **en el servidor**, así que no se pueden saltar modificando el navegador. Los precios se cambian en `config.js` y en Lemon Squeezy.
+Cada cuenta nueva tiene **14 días de Pro gratis sin tarjeta**. Al terminar pasa a Gratis sin perder datos. Los límites de pedidos e impresoras se verifican **en el servidor**, así que no se pueden saltar modificando el navegador. Los precios se cambian en `config.js` y en Polar.
 
 ---
 
@@ -45,44 +45,47 @@ Cada cuenta nueva tiene **14 días de Pro gratis sin tarjeta**. Al terminar pasa
 
 Pega ahí `supabaseUrl` y `supabaseAnonKey`. La anon key es pública por diseño: la seguridad la dan las reglas del `schema.sql` (cada usuario solo ve sus datos). **Nunca** pongas la *service_role key* en este archivo.
 
-## Paso 3 · Lemon Squeezy (cobros en dólares en toda Latinoamérica y EE. UU.)
+## Paso 3 · Polar (cobros en dólares, impuestos incluidos)
 
-Lemon Squeezy actúa como *vendedor registrado*: cobra con tarjeta en casi cualquier país, calcula y paga los impuestos de cada país (IVA, sales tax de EE. UU.) y te transfiere el dinero.
+> Lemon Squeezy dejó de aceptar tiendas nuevas el 16 de noviembre de 2026 y deja de cobrar el 31 de marzo de 2027. Polar acepta vendedores en Colombia y, como Lemon Squeezy, es el *vendedor registrado*: cobra, declara y paga los impuestos de cada país.
 
-1. Crea la cuenta en https://lemonsqueezy.com, crea tu tienda y completa la verificación de identidad. En **Settings → Payouts** revisa que tu país esté soportado (para Colombia normalmente se usa PayPal o banco).
-2. Crea 2 productos tipo **Subscription**, cada uno con 2 variantes:
-   - **Pro**: mensual US$7, anual US$70
-   - **Taller**: mensual US$15, anual US$150
-3. En cada producto, en *Confirmation modal / Button link*, pon: `https://app.tudominio.com/app.html?paid=1`
-4. Copia el enlace de checkout de cada variante (**Share**) y pégalo en `checkout` dentro de `config.js`.
-5. Anota el **ID de cada variante** (aparece en la URL o en el detalle de la variante).
+1. Crea la cuenta en **https://sandbox.polar.sh** (pruebas) y luego en **https://polar.sh** (real). Crea tu organización "PrintLedger".
+2. Crea 4 productos tipo **suscripción**, sin periodo de prueba (la app ya da 14 días):
+   - Pro mensual US$7 · Pro anual US$70 · Taller mensual US$15 · Taller anual US$150
+3. Copia el **ID de cada producto** (aparece en la URL o en el menú ⋯ → Copy ID).
+4. **Settings → Developers → New token** con permisos `checkouts:write`, `customer_sessions:write`. Ese token solo lo pegas tú en Supabase.
+5. **Settings → Webhooks → Add endpoint**:
+   - URL: `https://TU-PROYECTO.supabase.co/functions/v1/polar-webhook`
+   - Formato: Raw · Eventos: todos los `subscription.*`
+   - Copia el **Secret** (`whsec_...`).
+6. Para recibir el dinero: **Finance → Payouts** y conecta la cuenta (Stripe Connect Express, Colombia está soportado).
 
-## Paso 4 · Activar el plan automáticamente (webhook)
+## Paso 4 · Funciones y claves en Supabase
 
-1. En Supabase: **Edge Functions → Deploy a new function → Via editor**. Nombre: `lemon-webhook`. Pega el contenido de `supabase/functions/lemon-webhook/index.ts` y despliega.
-2. En los ajustes de esa función, **desactiva "Enforce JWT verification"** (Lemon Squeezy no envía token de Supabase; la seguridad la da la firma).
-3. En **Edge Functions → Secrets** agrega:
-   - `LEMON_SIGNING_SECRET` = una clave larga que inventes
-   - `LEMON_VARIANTS_PRO` = ids de las variantes Pro separados por coma, por ejemplo `123456,123457`
-   - `LEMON_VARIANTS_TALLER` = ids de las variantes Taller
-4. En Lemon Squeezy: **Settings → Webhooks → +**
-   - URL: `https://TU-PROYECTO.supabase.co/functions/v1/lemon-webhook`
-   - Signing secret: la misma clave del punto 3
-   - Eventos: todos los que empiezan por `subscription_`
+1. Despliega dos funciones (Edge Functions → Deploy a new function → Via editor):
+   - `billing` con `supabase/functions/billing/index.ts` (**Enforce JWT verification: activado**)
+   - `polar-webhook` con `supabase/functions/polar-webhook/index.ts` (**Enforce JWT verification: desactivado**)
+2. **Edge Functions → Secrets**:
+   - `POLAR_ACCESS_TOKEN` = el token del paso 3.4
+   - `POLAR_WEBHOOK_SECRET` = el secret del paso 3.5
+   - `POLAR_SERVER` = `sandbox` (pruebas) o `production` (real)
+   - `POLAR_PRO_MONTHLY`, `POLAR_PRO_YEARLY`, `POLAR_TALLER_MONTHLY`, `POLAR_TALLER_YEARLY` = ids de producto
+   - `APP_URL` = `https://printledger-gilt.vercel.app` (o tu dominio)
+3. En `public/config.js` pon `payments: "polar"`.
 
 ## Paso 5 · Publicar en internet (Vercel, gratis para empezar)
 
 1. Crea una cuenta en https://vercel.com.
 2. La forma más fácil: sube la carpeta `saas` a un repositorio de GitHub e impórtalo en Vercel (*Add New → Project*). Vercel lee `vercel.json` y publica la carpeta `public`.
-3. En **Settings → Domains** conecta tu dominio, por ejemplo `app.tudominio.com`, y actualiza esa URL en Supabase (paso 1.3) y Lemon Squeezy (paso 3.3).
+3. En **Settings → Domains** conecta tu dominio, por ejemplo `app.tudominio.com`, y actualiza esa URL en Supabase (paso 1.3) y APP_URL (paso 4.2).
 
 ## Paso 6 · Probar antes de cobrar de verdad
 
-1. Deja Lemon Squeezy en **Test mode**.
+1. Usa `POLAR_SERVER = sandbox` con los productos, token y webhook de sandbox.polar.sh.
 2. Regístrate en tu app, verás la bienvenida (nombre, moneda, idioma).
 3. Abre **⭐ Plan** → elige Pro → paga con la tarjeta de prueba `4242 4242 4242 4242`, cualquier fecha futura y CVC.
-4. Al volver, el botón debe decir *Plan Pro*. Si no, revisa en Lemon Squeezy → Webhooks el registro de envíos.
-5. Cuando todo funcione, desactiva el Test mode y vuelve a copiar los enlaces de checkout en modo real.
+4. Al volver, el botón debe decir *Plan Pro*. Si no, revisa en Polar → Webhooks el registro de envíos.
+5. Cuando todo funcione, cambia a `POLAR_SERVER = production` con el token, webhook e ids de producto de polar.sh.
 
 ## Paso 7 · Pasar tus propios datos a la nube
 
@@ -93,7 +96,7 @@ En tu gestor v15 actual pulsa **💾 Guardar Copia**. Luego, en la app nueva con
 ## Paso 8 · Legal y facturación
 
 - Completa `terminos.html` y `privacidad.html` (lo que está entre [corchetes]) y que un abogado las revise.
-- Como Lemon Squeezy es el vendedor registrado, ellos emiten el recibo al cliente. Tú recibes un pago de Lemon Squeezy: consulta con tu contador cómo declararlo ante la DIAN (exportación de servicios).
+- Como Polar es el vendedor registrado, ellos emiten el recibo al cliente. Tú recibes un pago de Polar: consulta con tu contador cómo declararlo ante la DIAN (exportación de servicios).
 
 ---
 
@@ -105,7 +108,7 @@ En tu gestor v15 actual pulsa **💾 Guardar Copia**. Luego, en la app nueva con
 
 ## Costos para arrancar
 
-Supabase, Vercel y Lemon Squeezy tienen plan gratis. Lemon Squeezy cobra una comisión por venta (alrededor de 5% + US$0,50; revisa su página de precios). El dominio cuesta unos US$10–15 al año.
+Supabase, Vercel y Polar tienen plan gratis. Polar cobra 5% + US$0,50 por venta, más 1,5% con tarjetas de fuera de EE. UU.. El dominio cuesta unos US$10–15 al año.
 
 ## Siguientes mejoras sugeridas
 

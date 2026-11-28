@@ -168,7 +168,7 @@ html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.cs
 
 scripts = """<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=1"></script>
-<script src="cloud.js?v=4"></script>
+<script src="cloud.js?v=5"></script>
 """
 # hide app until cloud boot finishes (app-core shows it)
 open(OUT + "app.html", "w", encoding="utf-8").write(html_part + scripts + tail.lstrip())

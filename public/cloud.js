@@ -282,7 +282,30 @@
   };
 
   // ---------------- Interfaz de cuenta y planes ----------------
+  const POLAR = CFG.payments === "polar";
+  async function billing(action, extra) {
+    const { data, error } = await state.client.functions.invoke("billing", { body: Object.assign({ action, lang: lang() }, extra || {}) });
+    if (error || !data || !data.url) {
+      let detail = "";
+      try { detail = error && error.context ? JSON.stringify(await error.context.json()) : ""; } catch (e) {}
+      console.error("billing", error, detail);
+      throw new Error(detail.includes("not_configured") ? t("Los pagos todavía no están activados.", "Payments aren't enabled yet.") : t("No pudimos abrir el pago. Intenta de nuevo en un momento.", "We couldn't open checkout. Please try again shortly."));
+    }
+    return data.url;
+  }
+  async function startCheckout(key, btn) {
+    const [plan, period] = key.split("_");
+    if (btn) { btn.disabled = true; btn.textContent = t("Abriendo pago seguro…", "Opening secure checkout…"); }
+    try { location.href = await billing("checkout", { plan, period }); }
+    catch (e) { alertToast("⚠️ " + e.message); if (btn) { btn.disabled = false; btn.textContent = t("Intentar de nuevo", "Try again"); } }
+  }
+  async function openPortal(btn) {
+    if (btn) { btn.disabled = true; }
+    try { location.href = await billing("portal"); }
+    catch (e) { alertToast("⚠️ " + e.message); if (btn) btn.disabled = false; }
+  }
   function checkoutUrl(key) {
+    if (POLAR) return "#polar:" + key;
     const base = (CFG.checkout || {})[key];
     if (!base || base.includes("TU-TIENDA")) return null;
     const u = new URL(base);
@@ -348,6 +371,7 @@
       let action;
       if (key === "free") action = `<span class="tdx-plan-cta muted">${cur === "free" ? t("Tu plan actual", "Your current plan") : t("Incluido", "Included")}</span>`;
       else if (isCur) action = `<span class="tdx-plan-cta muted">${t("Tu plan actual", "Your current plan")}</span>`;
+      else if (url && POLAR) action = `<button type="button" class="btn btn-primary tdx-plan-cta" onclick="TridexCloud.startCheckout('${ckKey}', this)">${t("Elegir", "Choose")} ${planName(key)}</button>`;
       else if (url) action = `<a class="btn btn-primary tdx-plan-cta" href="${escHtml(url)}" target="_blank" rel="noopener">${t("Elegir", "Choose")} ${planName(key)}</a>`;
       else action = `<span class="tdx-plan-cta muted">${t("Pago aún no configurado", "Checkout not set up yet")}</span>`;
       return `<div class="tdx-plan ${highlight === key ? "hl" : ""}">
@@ -407,7 +431,8 @@
           ${CFG.supportEmail ? `<a class="btn btn-outline btn-sm" href="mailto:${escHtml(CFG.supportEmail)}?subject=${encodeURIComponent(t("Eliminar mi cuenta de PrintLedger", "Delete my PrintLedger account"))}">🗑️ ${t("Pedir eliminar mi cuenta", "Request account deletion")}</a>` : ""}
         </div>
         <div class="tdx-acc-actions">
-          ${a.portal_url ? `<a class="btn btn-outline btn-sm" href="${escHtml(a.portal_url)}" target="_blank" rel="noopener">💳 ${t("Gestionar o cancelar suscripción", "Manage or cancel subscription")}</a>` : ""}
+          ${POLAR && a.sub_status ? `<button type="button" class="btn btn-outline btn-sm" onclick="TridexCloud.openPortal(this)">💳 ${t("Gestionar o cancelar suscripción", "Manage or cancel subscription")}</button>` : ""}
+          ${!POLAR && a.portal_url ? `<a class="btn btn-outline btn-sm" href="${escHtml(a.portal_url)}" target="_blank" rel="noopener">💳 ${t("Gestionar o cancelar suscripción", "Manage or cancel subscription")}</a>` : ""}
           <button type="button" class="btn btn-outline btn-sm" id="tdxRefresh">🔄 ${t("Ya pagué, actualizar", "I paid, refresh")}</button>
           <button type="button" class="btn btn-outline btn-sm" id="tdxLogout">🚪 ${t("Cerrar sesión", "Sign out")}</button>
         </div>
@@ -971,6 +996,6 @@
     const back = el.querySelector("#tdxTourBack"); if (back) back.onclick = () => startTour(i - 1);
   }
 
-  window.TridexCloud = { save, allow, confirmDialog, startTour, showHelp, showExampleValues, exampleValues, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  window.TridexCloud = { startCheckout, openPortal, save, allow, confirmDialog, startTour, showHelp, showExampleValues, exampleValues, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
