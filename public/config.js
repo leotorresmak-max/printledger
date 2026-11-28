@@ -24,7 +24,7 @@ window.TRIDEX_CONFIG = {
     taller: { monthly: 15, yearly: 150 }
   },
 
-  supportEmail: "soporte@tudominio.com",
+  supportEmail: "ltorres.globalnetwork@gmail.com",
   termsUrl: "terminos.html",
   privacyUrl: "privacidad.html"
 };
