@@ -29,21 +29,83 @@
 
   // ---------------- Monedas ----------------
   // Valores iniciales aproximados por país (el usuario los ajusta en Configuración).
-  const USD_RATE = { USD: 1, COP: 4000, MXN: 18, ARS: 1000, CLP: 950, PEN: 3.7, EUR: 0.92, BRL: 5.5, VES: 200, GTQ: 7.7, UYU: 40, DOP: 60, CRC: 510, BOB: 6.9, PYG: 7800, HNL: 25, NIO: 37, PAB: 1 };
+  // Tasas aproximadas por dólar, noviembre 2026.
+  const USD_RATE = { USD: 1, COP: 3900, MXN: 18.5, ARS: 1500, CLP: 940, PEN: 3.4, EUR: 0.86, BRL: 5.4, VES: 918, GTQ: 7.65, UYU: 40, DOP: 63, CRC: 505, BOB: 6.96, PYG: 7100, HNL: 26.3, NIO: 36.6, PAB: 1 };
   const ZERO_DECIMALS = ["COP", "CLP", "PYG", "ARS", "CRC"];
-  function guessCurrency() {
-    const loc = (navigator.language || "").toUpperCase();
-    const map = { CO: "COP", MX: "MXN", AR: "ARS", CL: "CLP", PE: "PEN", ES: "EUR", BR: "BRL", GT: "GTQ", UY: "UYU", DO: "DOP", CR: "CRC", BO: "BOB", VE: "VES", PY: "PYG", HN: "HNL", NI: "NIO", PA: "PAB", US: "USD", EC: "USD", SV: "USD" };
-    const TZ = { Bogota: "COP", Mexico_City: "MXN", Monterrey: "MXN", Cancun: "MXN", Tijuana: "MXN", Merida: "MXN", Chihuahua: "MXN", Hermosillo: "MXN", Mazatlan: "MXN",
-      Buenos_Aires: "ARS", Cordoba: "ARS", Mendoza: "ARS", Santiago: "CLP", Lima: "PEN", Sao_Paulo: "BRL", Fortaleza: "BRL", Recife: "BRL", Manaus: "BRL", Bahia: "BRL",
-      Guatemala: "GTQ", Montevideo: "UYU", Santo_Domingo: "DOP", Costa_Rica: "CRC", La_Paz: "BOB", Asuncion: "PYG", Caracas: "VES", Tegucigalpa: "HNL", Managua: "NIO", Panama: "PAB",
-      Guayaquil: "USD", El_Salvador: "USD", Puerto_Rico: "USD", Madrid: "EUR" };
+  // Valores de ejemplo por país. mw = salario mínimo mensual 2026 en moneda local (incie.org, hacecuentas.com;
+  // Venezuela: ingreso mínimo integral ≈ US$160; Rep. Dominicana: promedio de las escalas; España: SMI en 12 pagos).
+  // kwh = luz residencial aproximada por kWh (GlobalPetrolPrices vía Bloomberg Línea, 2023-2026). EE. UU.: hora de referencia US$15.
+  const PROFILES = {
+    CO: { cur: "COP", es: "Colombia", en: "Colombia", mw: 1750905, kwh: 900 },
+    MX: { cur: "MXN", es: "México", en: "Mexico", mw: 9577, kwh: 2 },
+    AR: { cur: "ARS", es: "Argentina", en: "Argentina", mw: 398800, kwh: 140 },
+    CL: { cur: "CLP", es: "Chile", en: "Chile", mw: 553553, kwh: 215 },
+    PE: { cur: "PEN", es: "Perú", en: "Peru", mw: 1130, kwh: 0.64 },
+    BR: { cur: "BRL", es: "Brasil", en: "Brazil", mw: 1621, kwh: 0.9 },
+    VE: { cur: "VES", es: "Venezuela", en: "Venezuela", mw: 147000, kwh: 63 },
+    GT: { cur: "GTQ", es: "Guatemala", en: "Guatemala", mw: 4010, kwh: 1.6 },
+    CR: { cur: "CRC", es: "Costa Rica", en: "Costa Rica", mw: 367108, kwh: 86 },
+    DO: { cur: "DOP", es: "República Dominicana", en: "Dominican Republic", mw: 24000, kwh: 7.4 },
+    UY: { cur: "UYU", es: "Uruguay", en: "Uruguay", mw: 24572, kwh: 8.6 },
+    BO: { cur: "BOB", es: "Bolivia", en: "Bolivia", mw: 2750, kwh: 0.7 },
+    PY: { cur: "PYG", es: "Paraguay", en: "Paraguay", mw: 2899048, kwh: 400 },
+    HN: { cur: "HNL", es: "Honduras", en: "Honduras", mw: 13040, kwh: 6.1 },
+    NI: { cur: "NIO", es: "Nicaragua", en: "Nicaragua", mw: 11290, kwh: 6.4 },
+    PA: { cur: "PAB", es: "Panamá", en: "Panama", mw: 493, kwh: 0.16 },
+    EC: { cur: "USD", es: "Ecuador", en: "Ecuador", mw: 482, kwh: 0.1 },
+    SV: { cur: "USD", es: "El Salvador", en: "El Salvador", mw: 409, kwh: 0.23 },
+    US: { cur: "USD", es: "Estados Unidos", en: "United States", hourly: 15, kwh: 0.17 },
+    ES: { cur: "EUR", es: "España", en: "Spain", mw: 1424, kwh: 0.2 }
+  };
+  const CUR_COUNTRY = { COP: "CO", MXN: "MX", ARS: "AR", CLP: "CL", PEN: "PE", BRL: "BR", VES: "VE", GTQ: "GT", CRC: "CR", DOP: "DO", UYU: "UY", BOB: "BO", PYG: "PY", HNL: "HN", NIO: "NI", PAB: "PA", USD: "US", EUR: "ES" };
+  function guessCountry() {
+    const TZ = { Bogota: "CO", Mexico_City: "MX", Monterrey: "MX", Cancun: "MX", Tijuana: "MX", Merida: "MX", Chihuahua: "MX", Hermosillo: "MX", Mazatlan: "MX",
+      Buenos_Aires: "AR", Cordoba: "AR", Mendoza: "AR", Santiago: "CL", Lima: "PE", Sao_Paulo: "BR", Fortaleza: "BR", Recife: "BR", Manaus: "BR", Bahia: "BR",
+      Guatemala: "GT", Montevideo: "UY", Santo_Domingo: "DO", Costa_Rica: "CR", La_Paz: "BO", Asuncion: "PY", Caracas: "VE", Tegucigalpa: "HN", Managua: "NI", Panama: "PA",
+      Guayaquil: "EC", El_Salvador: "SV", Puerto_Rico: "US", New_York: "US", Chicago: "US", Denver: "US", Los_Angeles: "US", Phoenix: "US", Madrid: "ES" };
     try {
       const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").split("/").pop();
       if (TZ[tz]) return TZ[tz];
     } catch (e) {}
-    const region = loc.split("-")[1];
-    return map[region] || "USD";
+    const region = ((navigator.language || "").toUpperCase().split("-")[1]) || "";
+    return PROFILES[region] ? region : "US";
+  }
+  function guessCurrency() { return (PROFILES[guessCountry()] || PROFILES.US).cur; }
+  function profileFor(cur) {
+    const g = guessCountry();
+    return PROFILES[g] && PROFILES[g].cur === cur ? g : (CUR_COUNTRY[cur] || "US");
+  }
+  function exampleValues(cur) {
+    const key = profileFor(cur), P = PROFILES[key], r = USD_RATE[cur] || 1;
+    const zero = ZERO_DECIMALS.includes(cur);
+    const hourMin = P.hourly ? P.hourly * r : P.mw / 190; // ~44 h a la semana
+    const money = (x) => zero || x >= 100 ? niceRound(x) : (x >= 20 ? Math.round(x) : Math.round(x * 2) / 2);
+    const conv = (usd) => money(usd * r);
+    return {
+      country: key, name: lang() === "en" ? P.en : P.es, minWage: P.mw || null, hourMin,
+      labor: money(hourMin * 1.8), design: money(hourMin * 4),
+      kwh: zero ? niceRound(P.kwh) : Math.round(P.kwh * 100) / 100,
+      printer: conv(600), spool: conv(22)
+    };
+  }
+  function exampleListHtml(cur) {
+    const v = exampleValues(cur);
+    const f = (n) => `${Number(n).toLocaleString(lang() === "en" ? "en-US" : "es-CO", { maximumFractionDigits: 2 })} ${cur}`;
+    return `<ul>
+      <li>${t("Luz", "Power")}: <b>${f(v.kwh)}</b> ${t("por kWh", "per kWh")}</li>
+      <li>${t("Post-proceso (tu mano de obra)", "Post-processing (your labor)")}: <b>${f(v.labor)}</b> ${t("por hora", "per hour")}</li>
+      <li>${t("Diseño 3D", "3D design")}: <b>${f(v.design)}</b> ${t("por hora", "per hour")}</li>
+    </ul>
+    <p class="tdx-muted-note">${v.minWage
+      ? t(`Ejemplo para ${v.name}: salario mínimo 2026 de ${f(v.minWage)} al mes (≈ ${f(ZERO_DECIMALS.includes(cur) ? Math.round(v.hourMin) : Math.round(v.hourMin * 100) / 100)} la hora). Post-proceso = 1,8 veces esa hora; diseño 3D = 4 veces. Son puntos de partida: ajústalos a lo que cobras.`,
+          `Example for ${v.name}: 2026 minimum wage of ${f(v.minWage)} per month (≈ ${f(ZERO_DECIMALS.includes(cur) ? Math.round(v.hourMin) : Math.round(v.hourMin * 100) / 100)} per hour). Post-processing = 1.8× that hour; 3D design = 4×. These are starting points: adjust them to what you charge.`)
+      : t(`Ejemplo para ${v.name}: hora de referencia de ${f(v.hourMin)}. Post-proceso = 1,8 veces; diseño 3D = 4 veces. Son puntos de partida.`, `Example for ${v.name}: reference hour of ${f(v.hourMin)}. Post-processing = 1.8×; 3D design = 4×. These are starting points.`)}</p>`;
+  }
+  function applyExampleValues(cur) {
+    const v = exampleValues(cur), s = appData.settings;
+    s.kwhCost = v.kwh; s.designRate = v.design; s.laborRate = v.labor;
+    if (typeof saveData === "function") saveData();
+    try { renderSettings(); calculateQuote(); } catch (e) {}
   }
   function niceRound(n) {
     if (!n) return 0;
@@ -52,10 +114,9 @@
   }
   function starterData(businessName, currencyCode, language) {
     const r = USD_RATE[currencyCode] || 1;
-    const usd = { kwh: 0.16, design: 15, labor: 10, printer: 600, spool: 20, ring: 0.1, pencil: 0.25, sheet: 0.03 };
-    const v = currencyCode === "COP"
-      ? { kwh: 950, design: 25000, labor: 15000, printer: 2400000, spool: 65000, ring: 400, pencil: 800, sheet: 100 }
-      : Object.fromEntries(Object.entries(usd).map(([k, x]) => [k, ZERO_DECIMALS.includes(currencyCode) ? niceRound(x * r) : Math.round(x * r * 100) / 100]));
+    const ex = exampleValues(currencyCode);
+    const conv = (x) => ZERO_DECIMALS.includes(currencyCode) ? niceRound(x * r) : Math.round(x * r * 100) / 100;
+    const v = { kwh: ex.kwh, design: ex.design, labor: ex.labor, printer: ex.printer, spool: ex.spool, ring: conv(0.1), pencil: conv(0.25), sheet: conv(0.03) };
     return {
       settings: {
         businessName: businessName || "Mi Taller 3D", currency: "$ ", currencyCode, language,
@@ -410,6 +471,7 @@
     if (from === to) return;
     const money = (v) => `${Number(v || 0).toLocaleString(lang() === "en" ? "en-US" : "es-CO")} ${from}`;
     const nPrinters = (appData.printers || []).length, nMat = (appData.filaments || []).length, nSup = (appData.otherMaterials || []).length;
+    state.applyEx = true;
     const yes = await confirmDialog({
       icon: "💱",
       title: t(`¿Cambiar la moneda de ${from} a ${to}?`, `Change currency from ${from} to ${to}?`),
@@ -420,13 +482,17 @@
           <li>${t("Tarifa de diseño", "Design rate")}: <b>${money(s.designRate)}</b> ${t("por hora", "per hour")}</li>
           <li>${t("Tarifa de post-proceso", "Post-processing rate")}: <b>${money(s.laborRate)}</b> ${t("por hora", "per hour")}</li>
         </ul>
-        <p>${t(`Después de cambiar, revisa también el costo de tus <b>${nPrinters} impresora(s)</b>, <b>${nMat} material(es)</b> y <b>${nSup} insumo(s)</b>. Los pedidos anteriores conservan sus valores.`, `After switching, also review the cost of your <b>${nPrinters} printer(s)</b>, <b>${nMat} material(s)</b> and <b>${nSup} supply item(s)</b>. Past orders keep their values.`)}</p>`,
+        <p>${t(`Después de cambiar, revisa también el costo de tus <b>${nPrinters} impresora(s)</b>, <b>${nMat} material(es)</b> y <b>${nSup} insumo(s)</b>. Los pedidos anteriores conservan sus valores.`, `After switching, also review the cost of your <b>${nPrinters} printer(s)</b>, <b>${nMat} material(s)</b> and <b>${nSup} supply item(s)</b>. Past orders keep their values.`)}</p>
+        <label class="tdx-check"><input type="checkbox" checked onchange="TridexCloud._state.applyEx=this.checked"> <span>${t(`Usar los valores de ejemplo para ${to}:`, `Use the example values for ${to}:`)}</span></label>
+        ${exampleListHtml(to)}`,
       ok: t(`Sí, cambiar a ${to}`, `Yes, switch to ${to}`),
       cancel: t(`No, dejar ${from}`, `No, keep ${from}`)
     });
+    const useEx = state.applyEx !== false; state.applyEx = true;
     if (!yes) { sel.value = from; return; }
     s.currencyCode = to;
     scaleCalcDefaults();
+    if (useEx) applyExampleValues(to);
     if (typeof saveData === "function") saveData();
     alertToast(t(`Moneda cambiada a ${to}. Ajusta tus tarifas y costos.`, `Currency changed to ${to}. Adjust your rates and costs.`));
     const kwh = document.getElementById("cfgKwhCost");
@@ -478,7 +544,9 @@
         <label>${t("Idioma", "Language")}</label>
         <select id="obLang"><option value="es" ${lang() === "es" ? "selected" : ""}>Español</option><option value="en" ${lang() === "en" ? "selected" : ""}>English</option></select>
         <button class="btn btn-primary" id="obGo" style="width:100%;margin-top:16px;">${t("Crear mi taller", "Create my workshop")}</button>
-        <p class="tdx-note">${t("Los costos iniciales son aproximados para tu moneda; ajústalos en Configuración.", "Starting costs are approximate for your currency; adjust them in Settings.")}</p>`);
+        <div class="tdx-note" id="obNote"></div>`);
+      const paintNote = () => { document.getElementById("obNote").innerHTML = `<b>${t("Valores de ejemplo con los que empiezas:", "Example values you'll start with:")}</b>${exampleListHtml(document.getElementById("obCur").value)}<p>${t("Los cambias cuando quieras en Configuración.", "Change them anytime in Settings.")}</p>`; };
+      document.getElementById("obCur").onchange = paintNote; paintNote();
       document.getElementById("obLang").onchange = (e) => { localStorage.setItem(LANG_KEY, e.target.value); onboarding().then(resolve); };
       document.getElementById("obGo").onclick = () => {
         const l = document.getElementById("obLang").value;
@@ -589,8 +657,28 @@
     try { if (typeof calculateQuote === "function") calculateQuote(); } catch (e) {}
   }
 
+  function showExampleValues() {
+    const cur = ((appData.settings && appData.settings.currencyCode) || "COP").toUpperCase();
+    confirmDialog({
+      icon: "💡", tone: "warn",
+      title: t(`Valores de ejemplo en ${cur}`, `Example values in ${cur}`),
+      body: `<p>${t("Si no sabes cuánto cobrar, puedes partir de estos valores:", "If you're not sure what to charge, start from these values:")}</p>${exampleListHtml(cur)}
+        <p>${t("Hoy tienes", "You currently have")}: ${t("luz", "power")} <b>${appData.settings.kwhCost}</b> · ${t("post-proceso", "post-processing")} <b>${appData.settings.laborRate}</b> · ${t("diseño", "design")} <b>${appData.settings.designRate}</b>.</p>`,
+      ok: t("Usar estos valores", "Use these values"), cancel: t("Dejar los míos", "Keep mine")
+    }).then((y) => { if (y) { applyExampleValues(cur); alertToast(t("Valores de ejemplo aplicados. Guárdalos o ajústalos.", "Example values applied. Adjust them if needed.")); } });
+  }
+
   function installHelpers() {
     scaleCalcDefaults();
+    const curSel = document.getElementById("cfgCurrency");
+    if (curSel && !document.getElementById("tdxExBtn")) {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = "tdxExBtn"; b.className = "btn btn-outline btn-sm"; b.style.marginTop = "6px";
+      b.setAttribute("data-no-translate", "");
+      b.textContent = "💡 " + t("Valores de ejemplo para mi país", "Example values for my country");
+      b.onclick = showExampleValues;
+      curSel.insertAdjacentElement("afterend", b);
+    }
     try {
       const cm = document.getElementById("calcCommission");
       if (cm && Number(appData.settings.commissionPct) > 0 && !Number(cm.value)) { cm.value = appData.settings.commissionPct; calculateQuote(); }
@@ -883,6 +971,6 @@
     const back = el.querySelector("#tdxTourBack"); if (back) back.onclick = () => startTour(i - 1);
   }
 
-  window.TridexCloud = { save, allow, confirmDialog, startTour, showHelp, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  window.TridexCloud = { save, allow, confirmDialog, startTour, showHelp, showExampleValues, exampleValues, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

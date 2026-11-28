@@ -164,11 +164,11 @@ html_part = rep(html_part, "<head>", '<head>\n    <meta name="google" content="n
 html_part = rep(html_part, "<title>Gestor de Negocio 3D · v15</title>", "<title>PrintLedger · Gestor de impresión 3D</title>")
 # privacy note about local PIN is no longer accurate
 html_part = re.sub(r'<div class="access-security-note">.*?</div>', '<div class="access-security-note">El modo empleado usa PIN en este dispositivo. Tus datos están protegidos por tu cuenta en la nube.</div>', html_part, count=1, flags=re.S)
-html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=3">\n</head>', count=1)
+html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=4">\n</head>', count=1)
 
 scripts = """<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=1"></script>
-<script src="cloud.js?v=3"></script>
+<script src="cloud.js?v=4"></script>
 """
 # hide app until cloud boot finishes (app-core shows it)
 open(OUT + "app.html", "w", encoding="utf-8").write(html_part + scripts + tail.lstrip())
