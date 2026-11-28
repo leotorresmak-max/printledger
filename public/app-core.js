@@ -1742,6 +1742,7 @@
         const settings = Object.assign({}, base.settings, value.settings || {});
         if (settings.lowSpoolThreshold === undefined) settings.lowSpoolThreshold = 150;
         if (settings.quoteValidityDays === undefined) settings.quoteValidityDays = 15;
+        [["dryerWatts", 50], ["minOrderPrice", 0], ["commissionPct", 0], ["depositPct", 50], ["volMinQty", 0], ["volPct", 0]].forEach(([k, v]) => { if (settings[k] === undefined) settings[k] = v; });
         if (settings.quoteTerms === undefined) settings.quoteTerms = "Para iniciar la producción se requiere un abono del 50%. El saldo se paga al momento de la entrega.\nLos colores pueden variar levemente según el lote de material.";
         ["businessPhone", "businessEmail", "businessAddress", "businessTaxId"].forEach(k => { if (settings[k] === undefined) settings[k] = ""; });
         if (!Array.isArray(settings.supplyCategories) || !settings.supplyCategories.length) settings.supplyCategories = getDefaultSupplyCategories();
@@ -1757,6 +1758,7 @@
             filaments: Array.isArray(value.filaments) ? value.filaments : base.filaments,
             otherMaterials,
             orders: Array.isArray(value.orders) ? value.orders : [],
+            templates: Array.isArray(value.templates) ? value.templates : [],
             expenses: Array.isArray(value.expenses) ? value.expenses : [],
             clients: Array.isArray(value.clients) ? value.clients : []
         };
@@ -1968,6 +1970,7 @@
         ["modeBtnResin", "modePanelResin"].forEach(id => { const el = document.getElementById(id); if (el) el.classList.toggle("active", isResin); });
         setText("lblPrintHours", isResin ? "Tiempo por placa (horas)" : "Tiempo Impresión (Horas)");
         setText("lblPrintMinutes", isResin ? "Tiempo por placa (minutos)" : "Tiempo Impresión (Minutos)");
+        document.querySelectorAll(".fdm-only-field").forEach(el => { el.style.display = isResin ? "none" : ""; });
         populatePrinterSelect();
         populateResinSelects();
         if (isResin && !skipAutofill) {
@@ -2081,6 +2084,12 @@
         const isResinPrint = currentPrintMode === "resin";
         const weightPurge = isResinPrint ? 0 : numVal("calcWeightPurge");
         const failRate = numVal("calcFailRate");
+        const fdmPerPlate = Math.max(1, Math.round(numVal("calcFdmPerPlate", 1)) || 1);
+        const setupMin = numVal("calcSetupMin");
+        const dryHours = isResinPrint ? 0 : numVal("calcDryHours");
+        const shipping = numVal("calcShipping");
+        const commissionPct = Math.min(60, Math.max(0, numVal("calcCommission")));
+        const rushPct = Math.max(0, numVal("calcRush"));
 
         const hours = numVal("calcPrintHours");
         const minutes = numVal("calcPrintMinutes");
@@ -2204,8 +2213,13 @@
             plates = Math.ceil(qty / resinPrint.perPlate);
             totalPrintHours = hoursPerJob * plates;
         } else {
-            totalPrintHours = hoursPerJob * qty;
+            plates = Math.ceil(qty / fdmPerPlate);
+            totalPrintHours = hoursPerJob * plates;
         }
+        const platesHint = document.getElementById("calcPlatesHint");
+        if (platesHint) platesHint.textContent = isResinPrint
+            ? `${plates} placa(s) para ${qty} unidad(es). El tiempo de impresión es por placa.`
+            : (fdmPerPlate > 1 ? `${plates} impresión(es) de ${fdmPerPlate} piezas para ${qty} unidad(es). El tiempo de impresión es por cama completa.` : "El tiempo de impresión es por unidad. Si imprimes varias piezas juntas, usa “Piezas por cama”.");
 
         let resinPrintExtra = 0;
         if (isResinPrint) {
@@ -2221,12 +2235,15 @@
         }
 
         const materialAll = materialCost + resinPrintExtra;
-        const energyCost = ((Number(printer.watts) || 0) / 1000) * totalPrintHours * kwh;
-        const machineCost = ((Number(printer.cost) || 0) / (Number(printer.lifespanHours) || 4000)) * totalPrintHours;
+        const dryCost = ((Number(appData.settings.dryerWatts) || 0) / 1000) * dryHours * kwh;
+        const energyCost = ((Number(printer.watts) || 0) / 1000) * totalPrintHours * kwh + dryCost;
+        const maintCost = (Number(printer.maintPerHour) || 0) * totalPrintHours;
+        const machineCost = ((Number(printer.cost) || 0) / (Number(printer.lifespanHours) || 4000)) * totalPrintHours + maintCost;
         const failCost = (materialAll + energyCost + machineCost) * (failRate / 100);
         const designCost = designHours * (Number(appData.settings.designRate) || 0);
         const postCost = ((postMinutes * qty) / 60) * laborRate;
-        const laborCost = designCost + postCost;
+        const setupCost = ((setupMin * Math.max(1, plates)) / 60) * laborRate;
+        const laborCost = designCost + postCost + setupCost;
         const totalExtra = extraCosts * qty;
 
         let nfcBaseCostTotal = 0, nfcClientBonusTotal = 0;
@@ -2254,14 +2271,34 @@
         }
 
         const print3DBaseCost = materialAll + energyCost + machineCost + failCost + laborCost + totalExtra;
-        const baseCost = print3DBaseCost + nfcBaseCostTotal + resinBaseCostTotal;
+        const baseCost = print3DBaseCost + nfcBaseCostTotal + resinBaseCostTotal + shipping;
         const rawProfit3D = print3DBaseCost * (profitMargin / 100);
         const addonsTotalCharge = nfcBaseCostTotal + nfcClientBonusTotal + resinBaseCostTotal + resinClientBonusTotal;
+        const priceNotes = [];
         let subtotal = print3DBaseCost + rawProfit3D + addonsTotalCharge;
+        if (rushPct > 0) { subtotal += subtotal * (rushPct / 100); priceNotes.push(`⚡ Recargo por urgencia +${rushPct}%`); }
         subtotal -= subtotal * (discountPct / 100);
-        const taxAmount = subtotal * (taxPct / 100);
-        const finalPrice = roundPrice(subtotal + taxAmount);
-        const netProfit = subtotal - baseCost;
+        const volMin = Number(appData.settings.volMinQty) || 0, volPct = Number(appData.settings.volPct) || 0;
+        const volApplied = volMin > 0 && volPct > 0 && qty >= volMin ? volPct : 0;
+        if (volApplied) { subtotal -= subtotal * (volApplied / 100); priceNotes.push(`🏷️ Descuento por cantidad −${volApplied}% (desde ${volMin} und)`); }
+        subtotal += shipping;
+        let taxAmount = subtotal * (taxPct / 100);
+        let grossPrice = (subtotal + taxAmount) / (1 - commissionPct / 100);
+        const minOrder = Number(appData.settings.minOrderPrice) || 0;
+        let minApplied = false;
+        if (minOrder > 0 && grossPrice < minOrder) {
+            taxAmount = taxAmount * (minOrder / grossPrice || 0);
+            grossPrice = minOrder; minApplied = true;
+            priceNotes.push(`🔒 Se aplicó tu precio mínimo por pedido (${formatMoney(minOrder)})`);
+        }
+        const finalPrice = roundPrice(grossPrice);
+        const commissionAmount = finalPrice * (commissionPct / 100);
+        const netProfit = finalPrice - taxAmount - commissionAmount - baseCost;
+        const breakEven = roundPrice((baseCost * (1 + taxPct / 100)) / (1 - commissionPct / 100));
+        const netOfTaxes = finalPrice - taxAmount - commissionAmount;
+        const realMargin = finalPrice > 0 ? (netProfit / Math.max(1e-9, finalPrice - taxAmount)) * 100 : 0;
+        const depositPct = Number(appData.settings.depositPct) || 0;
+        const deposit = roundMoney(finalPrice * depositPct / 100);
 
         setText("resMaterialLabel", isResinPrint ? "💧 Resina de impresión y lavado (" : "🧵 Costo de Filamentos (");
         setText("resTotalGrams", String(Math.round(totalGrams)));
@@ -2279,6 +2316,21 @@
         setText("resAddonsBonus", formatMoney(nfcClientBonusTotal + resinClientBonusTotal));
         setText("resNetProfit", formatMoney(netProfit));
         setText("resTaxAmount", formatMoney(taxAmount));
+        const showRow = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? "flex" : "none"; };
+        showRow("resShippingRow", shipping > 0); setText("resShippingCost", formatMoney(shipping));
+        showRow("resCommissionRow", commissionPct > 0); setText("resCommissionPct", String(commissionPct)); setText("resCommissionCost", formatMoney(commissionAmount));
+        showRow("resPriceNotesRow", priceNotes.length > 0); setText("resPriceNotes", priceNotes.join(" · "));
+        setText("resRealMargin", `${realMargin.toFixed(0)}%`);
+        const rm = document.getElementById("resRealMargin"); if (rm) rm.style.color = realMargin < 15 ? "var(--danger)" : (realMargin < 30 ? "var(--warning)" : "var(--accent)");
+        setText("resBreakEven", formatMoney(breakEven));
+        setText("resDepositPct", String(depositPct)); setText("resDeposit", formatMoney(deposit));
+        showRow("resDepositBox", depositPct > 0);
+        const rulesHint = document.getElementById("calcSaleRulesHint");
+        if (rulesHint) rulesHint.textContent = [
+            minOrder > 0 ? `Precio mínimo por pedido: ${formatMoney(minOrder)}` : "",
+            volMin > 0 && volPct > 0 ? `Descuento automático: −${volPct}% desde ${volMin} unidades` : "",
+            "Estas reglas se cambian en Configuración."
+        ].filter(Boolean).join(" · ");
         setText("resTotalPrice", formatMoney(finalPrice));
         setText("resProfitBadge", `Ganancia Neta: ${formatMoney(netProfit)}`);
         setText("resUnitPrice", `Precio unitario (${qty} und): ${formatMoney(finalPrice / qty)}`);
@@ -2294,6 +2346,9 @@
             quantity: qty,
             printMode: currentPrintMode,
             plates,
+            commission: roundMoney(commissionAmount),
+            shipping: roundMoney(shipping),
+            deposit,
             filamentId: primary.filamentId,
             filamentName: materialName,
             filamentsUsed,
@@ -2305,7 +2360,8 @@
             costBreakdown: {
                 material: roundMoney(materialAll), energy: roundMoney(energyCost), machine: roundMoney(machineCost),
                 fail: roundMoney(failCost), labor: roundMoney(laborCost), nfc: roundMoney(nfcBaseCostTotal),
-                resin: roundMoney(resinBaseCostTotal), extra: roundMoney(totalExtra)
+                resin: roundMoney(resinBaseCostTotal), extra: roundMoney(totalExtra),
+                maintenance: roundMoney(maintCost), setup: roundMoney(setupCost), drying: roundMoney(dryCost), shipping: roundMoney(shipping), commission: roundMoney(commissionAmount)
             },
             calcParams: {
                 printMode: currentPrintMode,
@@ -2317,6 +2373,7 @@
                 extraManualCost: numVal("calcExtraManual"),
                 extraCostItems: JSON.parse(JSON.stringify(calcOtherCostRows)),
                 profitMargin, discount: discountPct, tax: taxPct,
+                fdmPerPlate, setupMin, dryHours: numVal("calcDryHours"), shipping, commissionPct, rushPct, volDiscount: volApplied, minApplied,
                 hasNfc, nfcCount, nfcUnitCost, nfcClientExtra,
                 hasResin, coatingType, coatMaterialId,
                 resinGrams, resinKitCost, resinKitGrams, resinCostKg: Math.round(resinCostKg),
@@ -2341,6 +2398,12 @@
         setVal("calcDesignHours", 0);
         setVal("calcPostMinutes", 10);
         setVal("calcExtraManual", 0);
+        setVal("calcFdmPerPlate", 1);
+        setVal("calcSetupMin", 5);
+        setVal("calcDryHours", 0);
+        setVal("calcShipping", 0);
+        setVal("calcCommission", Number(appData.settings.commissionPct) || 0);
+        setVal("calcRush", 0);
         calcOtherCostRows = [];
         renderCalcOtherCostRows();
         updateCalcOtherCostsTotal();
@@ -2360,6 +2423,12 @@
         btnSave.textContent = "💾 Actualizar Pedido Existente";
         btnSave.className = "btn btn-warning";
 
+        fillCalculatorFromOrder(ord);
+        switchTab("calculadora");
+        showToast("✏️ Pedido cargado en la calculadora para editar");
+    }
+
+    function fillCalculatorFromOrder(ord) {
         setVal("calcProjectName", ord.project || "");
         setVal("calcClientName", ord.client || "");
         setVal("calcQuantity", ord.quantity || 1);
@@ -2433,9 +2502,14 @@
         setVal("calcStickerSheetCost", p.stickerSheetCost !== undefined ? p.stickerSheetCost : 1500);
         setVal("calcStickerPerSheet", p.stickerPerSheet !== undefined ? p.stickerPerSheet : 12);
 
+        setVal("calcFdmPerPlate", p.fdmPerPlate !== undefined ? p.fdmPerPlate : 1);
+        setVal("calcSetupMin", p.setupMin !== undefined ? p.setupMin : 0);
+        setVal("calcDryHours", p.dryHours !== undefined ? p.dryHours : 0);
+        setVal("calcShipping", p.shipping !== undefined ? p.shipping : 0);
+        setVal("calcCommission", p.commissionPct !== undefined ? p.commissionPct : 0);
+        setVal("calcRush", p.rushPct !== undefined ? p.rushPct : 0);
         toggleAddonBoxes();
-        switchTab("calculadora");
-        showToast("✏️ Pedido cargado en la calculadora para editar");
+        calculateQuote();
     }
 
     // ---------- Catálogo de insumos en la cotización ----------
@@ -2958,6 +3032,9 @@
         quoteIncludesList(q).forEach(item => lines.push(`✅ ${item}`));
         lines.push(`💵 *Valor Unitario:* ${formatMoney(q.totalPrice / (q.quantity || 1))}`);
         lines.push(`💰 *Total a Pagar:* *${formatMoney(q.totalPrice)}*`);
+        if (Number(q.shipping) > 0) lines.push(`🚚 Incluye envío y empaque`);
+        const depPct = Number(appData.settings.depositPct) || 0;
+        if (depPct > 0 && depPct < 100) lines.push(`💵 *Abono para iniciar (${depPct}%):* ${formatMoney(q.totalPrice * depPct / 100)} · Saldo contra entrega: ${formatMoney(q.totalPrice - q.totalPrice * depPct / 100)}`);
         lines.push(``);
         lines.push(`Quedo atento para iniciar la producción. ¡Gracias por tu confianza! 🚀`);
         return lines.join("\n");
@@ -3012,6 +3089,9 @@
                 ${tax > 0 ? `<div><span>Subtotal</span><span>${formatMoney(beforeTax)}</span></div><div><span>IVA (${tax}%)</span><span>${formatMoney(total - beforeTax)}</span></div>` : ""}
                 <div class="pq-grand"><span>TOTAL</span><span>${formatMoney(total)}</span></div>
                 ${Number(p.discount) > 0 ? `<div class="pq-note">Incluye un descuento especial del ${Number(p.discount)}%.</div>` : ""}
+                ${Number(p.volDiscount) > 0 ? `<div class="pq-note">Incluye un descuento por cantidad del ${Number(p.volDiscount)}%.</div>` : ""}
+                ${Number(q.shipping) > 0 ? `<div class="pq-note">Incluye envío y empaque.</div>` : ""}
+                ${(() => { const d = Number(s.depositPct) || 0; return d > 0 && d < 100 ? `<div><span>Abono para iniciar (${d}%)</span><span>${formatMoney(total * d / 100)}</span></div><div><span>Saldo contra entrega</span><span>${formatMoney(total - total * d / 100)}</span></div>` : ""; })()}
             </div>
             <div class="pq-terms"><strong>Condiciones</strong><p>${esc(s.quoteTerms || "").replace(/\n/g, "<br>")}</p><p>Esta cotización es válida por ${validity} días.</p></div>
             <div class="pq-foot">Gracias por tu confianza · ${esc(s.businessName)}</div>`;
@@ -3055,6 +3135,13 @@
         setVal("cfgBusinessTaxId", s.businessTaxId || "");
         setVal("cfgQuoteValidity", s.quoteValidityDays || 15);
         setVal("cfgQuoteTerms", s.quoteTerms || "");
+        setVal("cfgDryerWatts", s.dryerWatts !== undefined ? s.dryerWatts : 50);
+        setVal("cfgMinOrder", s.minOrderPrice || 0);
+        setVal("cfgCommission", s.commissionPct || 0);
+        setVal("cfgDepositPct", s.depositPct !== undefined ? s.depositPct : 50);
+        setVal("cfgVolMinQty", s.volMinQty || 0);
+        setVal("cfgVolPct", s.volPct || 0);
+        renderCalcTemplates();
         const tbody = document.getElementById("printersTableBody");
         if (!tbody) return;
         tbody.innerHTML = appData.printers.map(p => `
@@ -3063,6 +3150,7 @@
                 <td>${(p.type || "fdm") === "resin" ? "💧 Resina" : "🧵 FDM"}</td>
                 <td>${Number(p.watts) || 0} W</td>
                 <td>${formatMoney((Number(p.cost) || 0) / (Number(p.lifespanHours) || 4000))} / h</td>
+                <td><input type="number" min="0" step="10" value="${Number(p.maintPerHour) || 0}" style="max-width:110px" title="Boquillas, cama, correas, FEP, pantalla… por hora de impresión" onchange="setPrinterMaint(${Number(p.id)}, this.value)"></td>
                 <td><button type="button" class="btn btn-danger btn-sm" onclick="deletePrinter(${Number(p.id)})">🗑️</button></td>
             </tr>`).join("");
     }
@@ -3083,6 +3171,14 @@
         s.businessTaxId = document.getElementById("cfgBusinessTaxId").value.trim();
         s.quoteValidityDays = Math.max(1, numVal("cfgQuoteValidity", 15));
         s.quoteTerms = document.getElementById("cfgQuoteTerms").value.trim();
+        s.dryerWatts = Math.max(0, numVal("cfgDryerWatts", 50));
+        s.minOrderPrice = Math.max(0, numVal("cfgMinOrder", 0));
+        const prevCommission = Number(s.commissionPct) || 0;
+        s.commissionPct = Math.min(60, Math.max(0, numVal("cfgCommission", 0)));
+        if (numVal("calcCommission") === prevCommission) setVal("calcCommission", s.commissionPct);
+        s.depositPct = Math.min(100, Math.max(0, numVal("cfgDepositPct", 50)));
+        s.volMinQty = Math.max(0, Math.round(numVal("cfgVolMinQty", 0)));
+        s.volPct = Math.min(90, Math.max(0, numVal("cfgVolPct", 0)));
         saveData();
         syncBusinessNameUI();
         showToast("⚙️ Configuración actualizada");
@@ -3097,12 +3193,72 @@
             type: document.getElementById("prtType").value === "resin" ? "resin" : "fdm",
             watts: numVal("prtWatts", 180) || 180,
             cost: numVal("prtCost", 1500000) || 1500000,
-            lifespanHours: numVal("prtLifespan", 4000) || 4000
+            lifespanHours: numVal("prtLifespan", 4000) || 4000,
+            maintPerHour: Math.max(0, numVal("prtMaint", 0))
         });
         setVal("prtName", "");
         saveData();
         populatePrinterSelect();
         showToast("🖨️ Impresora agregada");
+    }
+
+    function setPrinterMaint(id, value) {
+        if (!requireOwner()) return;
+        const p = appData.printers.find(x => Number(x.id) === Number(id));
+        if (!p) return;
+        p.maintPerHour = Math.max(0, Number(value) || 0);
+        saveData();
+        calculateQuote();
+        showToast("🛠️ Mantenimiento por hora actualizado");
+    }
+
+    function renderCalcTemplates() {
+        const sel = document.getElementById("calcTemplateSelect");
+        if (!sel) return;
+        const prev = sel.value;
+        const list = appData.templates || [];
+        sel.innerHTML = list.length
+            ? list.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")
+            : '<option value="">Todavía no tienes plantillas</option>';
+        if (prev && list.some(t => String(t.id) === prev)) sel.value = prev;
+    }
+
+    function saveCalcTemplate() {
+        calculateQuote();
+        const suggested = document.getElementById("calcProjectName").value.trim();
+        const name = (prompt("Nombre de la plantilla (por ejemplo, Llavero estándar):", suggested) || "").trim();
+        if (!name) return;
+        if (!Array.isArray(appData.templates)) appData.templates = [];
+        const data = JSON.parse(JSON.stringify(currentQuote));
+        data.client = "";
+        const existing = appData.templates.find(t => normText(t.name) === normText(name));
+        if (existing) { existing.data = data; existing.updated = localDateISO(); }
+        else appData.templates.push({ id: Date.now(), name, data, updated: localDateISO() });
+        saveData();
+        renderCalcTemplates();
+        const ex = appData.templates.find(t => normText(t.name) === normText(name));
+        if (ex) setVal("calcTemplateSelect", ex.id);
+        showToast(existing ? "📁 Plantilla actualizada" : "📁 Plantilla guardada");
+    }
+
+    function loadCalcTemplate() {
+        const id = (document.getElementById("calcTemplateSelect") || {}).value;
+        const tpl = (appData.templates || []).find(t => String(t.id) === String(id));
+        if (!tpl) { showToast("⚠️ Primero guarda una plantilla"); return; }
+        cancelEditOrderInCalculator(false);
+        fillCalculatorFromOrder(Object.assign({}, tpl.data, { client: "" }));
+        showToast(`📂 Plantilla “${tpl.name}” cargada. Escribe el cliente y ajusta la cantidad.`);
+    }
+
+    function deleteCalcTemplate() {
+        const id = (document.getElementById("calcTemplateSelect") || {}).value;
+        const tpl = (appData.templates || []).find(t => String(t.id) === String(id));
+        if (!tpl) return;
+        if (!confirm(`¿Borrar la plantilla “${tpl.name}”? Esta acción no se puede deshacer.`)) return;
+        appData.templates = appData.templates.filter(t => t !== tpl);
+        saveData();
+        renderCalcTemplates();
+        showToast("Plantilla borrada");
     }
 
     function updateAllViews() {
@@ -3123,6 +3279,23 @@
         applyRolePermissions();
         applyTranslations();
     }
+
+    Object.assign(I18N_ES_EN, {
+        "Piezas por cama (FDM)": "Parts per bed (FDM)", "Preparación por impresión (min)": "Setup per print (min)",
+        "Secado de filamento (horas)": "Filament drying (hours)", "5. Venta y entrega": "5. Sale and delivery",
+        "Envío y empaque (por pedido)": "Shipping and packing (per order)", "Comisión de venta o pago (%)": "Sales or payment fee (%)",
+        "Recargo por urgencia (%)": "Rush surcharge (%)", "📁 Plantillas de productos": "📁 Product templates",
+        "Guarda la configuración de un producto que vendes seguido (por ejemplo, “Llavero estándar”) y cárgala con un clic.": "Save the setup of a product you sell often (e.g. “Standard keychain”) and load it in one click.",
+        "Plantilla guardada": "Saved template", "📂 Cargar plantilla": "📂 Load template", "💾 Guardar cotización actual como plantilla": "💾 Save current quote as template",
+        "🗑️ Borrar plantilla": "🗑️ Delete template", "Todavía no tienes plantillas": "No templates yet", "🚚 Envío y empaque": "🚚 Shipping and packing",
+        "💳 Comisión de venta o pago (": "💳 Sales or payment fee (", "Margen real sobre el precio": "Real margin on price",
+        "Precio mínimo para no perder": "Break-even price", "Abono para iniciar (": "Deposit to start (",
+        "Potencia del secador de filamento (W)": "Filament dryer power (W)", "Reglas de venta": "Sales rules",
+        "Precio mínimo por pedido": "Minimum price per order", "Comisión habitual de venta o pago (%)": "Usual sales or payment fee (%)",
+        "Abono para iniciar (%)": "Deposit to start (%)", "Descuento por cantidad: desde (unidades)": "Quantity discount: from (units)",
+        "Descuento por cantidad (%)": "Quantity discount (%)", "Mantenimiento y repuestos por hora": "Maintenance and parts per hour",
+        "Mantenimiento / Hora": "Maintenance / hour", "Estas reglas se cambian en Configuración.": "Change these rules in Settings."
+    });
 
     // Traducciones de los textos nuevos (v15)
     Object.assign(I18N_ES_EN, {

@@ -145,6 +145,9 @@ core = rep(core, "    function formatMoney(amount) {", """    function moneyDeci
 _qs = core.index("        currentQuote = {")
 _qe = core.index("            calcParams: {", _qs)
 core = core[:_qs] + core[_qs:_qe].replace("Math.round(", "roundMoney(").replace("gramsTotal: roundMoney(", "gramsTotal: Math.round(") + core[_qe:]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import calc_extras
+html_part, core = calc_extras.apply(html_part, core)
 core = generic(core)
 # rename brand in titles
 core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"PrintLedger | Quotes, Orders & Inventory"').replace('"Gestor de Negocio 3D | Cotizaciones e Inventario"', '"PrintLedger | Cotizaciones e Inventario"')
@@ -161,11 +164,11 @@ html_part = rep(html_part, "<head>", '<head>\n    <meta name="google" content="n
 html_part = rep(html_part, "<title>Gestor de Negocio 3D · v15</title>", "<title>PrintLedger · Gestor de impresión 3D</title>")
 # privacy note about local PIN is no longer accurate
 html_part = re.sub(r'<div class="access-security-note">.*?</div>', '<div class="access-security-note">El modo empleado usa PIN en este dispositivo. Tus datos están protegidos por tu cuenta en la nube.</div>', html_part, count=1, flags=re.S)
-html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=2">\n</head>', count=1)
+html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=3">\n</head>', count=1)
 
 scripts = """<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=1"></script>
-<script src="cloud.js?v=2"></script>
+<script src="cloud.js?v=3"></script>
 """
 # hide app until cloud boot finishes (app-core shows it)
 open(OUT + "app.html", "w", encoding="utf-8").write(html_part + scripts + tail.lstrip())

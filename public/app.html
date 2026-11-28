@@ -1458,7 +1458,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="cloud.css?v=2">
+    <link rel="stylesheet" href="cloud.css?v=3">
 </head>
 <body>
 
@@ -1731,6 +1731,21 @@
                             <input type="number" id="calcFailRate" value="8" min="0" max="100" oninput="calculateQuote()">
                         </div>
                     </div>
+                    <div class="form-grid">
+                        <div class="form-group fdm-only-field">
+                            <label>Piezas por cama (FDM)</label>
+                            <input type="number" id="calcFdmPerPlate" value="1" min="1" step="1" oninput="calculateQuote()">
+                        </div>
+                        <div class="form-group">
+                            <label>Preparación por impresión (min)</label>
+                            <input type="number" id="calcSetupMin" value="5" min="0" step="1" oninput="calculateQuote()">
+                        </div>
+                        <div class="form-group fdm-only-field">
+                            <label>Secado de filamento (horas)</label>
+                            <input type="number" id="calcDryHours" value="0" min="0" step="0.5" oninput="calculateQuote()">
+                        </div>
+                    </div>
+                    <div class="stat-sub" id="calcPlatesHint" style="margin-top:-0.25rem;"></div>
                 </div>
 
                 <!-- SECCIÓN 3: ESPECIALES NFC Y RESINA EPÓXICA -->
@@ -1899,6 +1914,41 @@
                         </div>
                     </div>
                 </div>
+
+                <div class="card">
+                    <div class="card-title">5. Venta y entrega</div>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Envío y empaque (por pedido)</label>
+                            <input type="number" id="calcShipping" value="0" min="0" step="100" oninput="calculateQuote()">
+                        </div>
+                        <div class="form-group">
+                            <label>Comisión de venta o pago (%)</label>
+                            <input type="number" id="calcCommission" value="0" min="0" max="60" step="0.5" oninput="calculateQuote()">
+                        </div>
+                        <div class="form-group">
+                            <label>Recargo por urgencia (%)</label>
+                            <input type="number" id="calcRush" value="0" min="0" max="200" step="5" oninput="calculateQuote()">
+                        </div>
+                    </div>
+                    <div class="stat-sub" id="calcSaleRulesHint"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">📁 Plantillas de productos</div>
+                    <p class="stat-sub" style="margin-bottom:0.75rem;">Guarda la configuración de un producto que vendes seguido (por ejemplo, “Llavero estándar”) y cárgala con un clic.</p>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>Plantilla guardada</label>
+                            <select id="calcTemplateSelect"></select>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="loadCalcTemplate()">📂 Cargar plantilla</button>
+                        <button type="button" class="btn btn-outline btn-sm" onclick="saveCalcTemplate()">💾 Guardar cotización actual como plantilla</button>
+                        <button type="button" class="btn btn-danger btn-sm" onclick="deleteCalcTemplate()">🗑️ Borrar plantilla</button>
+                    </div>
+                </div>
             </div>
 
             <!-- Panel de Resultado y Desglose -->
@@ -1952,6 +2002,10 @@
                             <span>📦 Otros Insumos (Argollas, Impresión, Empaque)</span>
                             <strong id="resExtraCost">$0</strong>
                         </li>
+                        <li class="breakdown-item" id="resShippingRow" style="display:none;">
+                            <span>🚚 Envío y empaque</span>
+                            <strong id="resShippingCost">$0</strong>
+                        </li>
                         <li class="breakdown-item total">
                             <span>Costo Base Total de Producción</span>
                             <span id="resBaseCost" style="color:var(--warning);">$0</span>
@@ -1968,7 +2022,19 @@
                             <span>🧾 Impuestos / IVA</span>
                             <strong id="resTaxAmount">$0</strong>
                         </li>
+                        <li class="breakdown-item" id="resCommissionRow" style="display:none;">
+                            <span>💳 Comisión de venta o pago (<span id="resCommissionPct">0</span>%)</span>
+                            <strong id="resCommissionCost">$0</strong>
+                        </li>
+                        <li class="breakdown-item" id="resPriceNotesRow" style="display:none; font-size:0.82rem; color:var(--warning);">
+                            <span id="resPriceNotes"></span>
+                        </li>
                     </ul>
+                    <div class="tdx-health" id="resHealth">
+                        <div><small>Margen real sobre el precio</small><strong id="resRealMargin">0%</strong></div>
+                        <div><small>Precio mínimo para no perder</small><strong id="resBreakEven">$0</strong></div>
+                        <div id="resDepositBox"><small>Abono para iniciar (<span id="resDepositPct">0</span>%)</small><strong id="resDeposit">$0</strong></div>
+                    </div>
 
                     <div style="display:flex; flex-direction:column; gap:0.75rem;" class="no-print">
                         <button type="button" id="btnSaveQuoteOrder" class="btn btn-accent" onclick="saveQuoteAsOrder()">
@@ -2468,6 +2534,33 @@
                         <label>Alerta Bobina Baja (gramos)</label>
                         <input type="number" id="cfgLowSpoolGrams" value="150" min="10" step="10" title="Te avisa cuando una bobina tenga igual o menos gramos que este valor">
                     </div>
+                    <div class="form-group">
+                        <label>Potencia del secador de filamento (W)</label>
+                        <input type="number" id="cfgDryerWatts" value="50" min="0" step="5">
+                    </div>
+                </div>
+                <div class="card-title" style="margin-top:1rem;">Reglas de venta</div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>Precio mínimo por pedido</label>
+                        <input type="number" id="cfgMinOrder" value="0" min="0" step="100">
+                    </div>
+                    <div class="form-group">
+                        <label>Comisión habitual de venta o pago (%)</label>
+                        <input type="number" id="cfgCommission" value="0" min="0" max="60" step="0.5">
+                    </div>
+                    <div class="form-group">
+                        <label>Abono para iniciar (%)</label>
+                        <input type="number" id="cfgDepositPct" value="50" min="0" max="100" step="5">
+                    </div>
+                    <div class="form-group">
+                        <label>Descuento por cantidad: desde (unidades)</label>
+                        <input type="number" id="cfgVolMinQty" value="0" min="0" step="1">
+                    </div>
+                    <div class="form-group">
+                        <label>Descuento por cantidad (%)</label>
+                        <input type="number" id="cfgVolPct" value="0" min="0" max="90" step="1">
+                    </div>
                 </div>
                 <button type="button" class="btn btn-primary" onclick="saveSettings()">💾 Guardar Configuración General</button>
             </div>
@@ -2539,6 +2632,10 @@
                         <label>Vida Útil Estimada (Horas)</label>
                         <input type="number" id="prtLifespan" value="4000" step="500">
                     </div>
+                    <div class="form-group">
+                        <label>Mantenimiento y repuestos por hora</label>
+                        <input type="number" id="prtMaint" value="150" min="0" step="10">
+                    </div>
                 </div>
                 <button type="button" class="btn btn-primary" onclick="addPrinter()">➕ Agregar Impresora</button>
 
@@ -2550,6 +2647,7 @@
                                 <th>Tipo</th>
                                 <th>Consumo</th>
                                 <th>Depreciación / Hora</th>
+                                <th>Mantenimiento / Hora</th>
                                 <th>Acción</th>
                             </tr>
                         </thead>
@@ -2623,6 +2721,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=1"></script>
-<script src="cloud.js?v=2"></script>
+<script src="cloud.js?v=3"></script>
 </body>
 </html>

@@ -527,7 +527,7 @@
       return;
     }
 
-    await loadScript("app-core.js?v=1");
+    await loadScript("app-core.js?v=3");
     injectAccountUI();
     try { installHelpers(); } catch (e) { console.error(e); }
     hideBootScreen();
@@ -571,7 +571,7 @@
 
 
   // Valores de ejemplo del cotizador vienen en pesos colombianos: convertirlos a la moneda de la cuenta.
-  const COP_CALC_DEFAULTS = { calcResinPrintCostL: 120000, calcResinIpaCostL: 25000, calcResinPlateSupplies: 2500, calcNfcUnitCost: 2000, calcNfcClientExtra: 10000, calcResinCostKg: 70000, calcResinSupplies: 500, calcResinClientExtra: 4500, calcStickerSheetCost: 1500, calcExtraCosts: 1200, prtCost: 2200000, manCost: 0 };
+  const COP_CALC_DEFAULTS = { calcResinPrintCostL: 120000, calcResinIpaCostL: 25000, calcResinPlateSupplies: 2500, calcNfcUnitCost: 2000, calcNfcClientExtra: 10000, calcResinCostKg: 70000, calcResinSupplies: 500, calcResinClientExtra: 4500, calcStickerSheetCost: 1500, calcExtraCosts: 1200, prtCost: 2200000, prtMaint: 150, manCost: 0 };
   function convertFromCop(v, code) {
     if (code === "COP") return v;
     const x = (v / USD_RATE.COP) * (USD_RATE[code] || 1);
@@ -591,6 +591,10 @@
 
   function installHelpers() {
     scaleCalcDefaults();
+    try {
+      const cm = document.getElementById("calcCommission");
+      if (cm && Number(appData.settings.commissionPct) > 0 && !Number(cm.value)) { cm.value = appData.settings.commissionPct; calculateQuote(); }
+    } catch (e) {}
     const esc = escHtml;
     const isOwner = () => typeof currentRole === "undefined" || currentRole !== "employee";
 
@@ -746,6 +750,42 @@
 
   // 6 · Íconos "?" junto a los campos que confunden.
   const HELP = {
+    calcFdmPerPlate: ["Piezas por cama", "Parts per bed",
+      "Cuántas piezas imprimes juntas en una misma impresión. Si sacas 10 llaveros en 3 horas, pon 10 aquí y 3 horas en el tiempo: la luz, el desgaste y la preparación se reparten entre las 10.",
+      "How many parts you print together in one job. If 10 keychains take 3 hours, enter 10 here and 3 hours as the time: power, wear and setup are split across the 10."],
+    calcSetupMin: ["Preparación por impresión", "Setup per print",
+      "Minutos de tu trabajo en cada impresión aunque saques varias piezas: laminar el archivo, limpiar y nivelar la cama, retirar la pieza o lavar la placa de resina. Se cobra con tu tarifa de post-proceso.",
+      "Your work minutes per print job no matter how many parts: slicing, cleaning and leveling the bed, removing the part or washing the resin plate. Charged at your post-processing rate."],
+    calcDryHours: ["Secado de filamento", "Filament drying",
+      "Horas que el filamento pasa en el secador antes de imprimir (común en TPU, PETG, nylon o filamento húmedo). Se cobra la luz del secador según la potencia que pusiste en Configuración.",
+      "Hours the filament spends in the dryer before printing (common for TPU, PETG, nylon or damp filament). The dryer's power use is charged based on the wattage in Settings."],
+    calcShipping: ["Envío y empaque", "Shipping and packing",
+      "Lo que te cuesta enviar y empacar este pedido completo (caja, burbuja, mensajería). Se suma una sola vez al precio, sin ganancia encima.",
+      "What it costs to ship and pack this whole order (box, bubble wrap, courier). Added once to the price, with no markup."],
+    calcCommission: ["Comisión de venta o pago", "Sales or payment fee",
+      "Porcentaje que te cobra la plataforma donde vendes o cobras: Mercado Libre, Wompi, PayPal, datáfono, etc. El precio se sube lo necesario para que la comisión no se coma tu ganancia.",
+      "Percentage charged by the platform where you sell or get paid: marketplaces, PayPal, card readers, etc. The price is raised just enough so the fee doesn't eat your profit."],
+    calcRush: ["Recargo por urgencia", "Rush surcharge",
+      "Un porcentaje extra cuando el cliente necesita el pedido antes de lo normal y te toca mover otros trabajos o imprimir de noche.",
+      "An extra percentage when the customer needs the order sooner than usual and you have to reshuffle other jobs or print overnight."],
+    prtMaint: ["Mantenimiento por hora", "Maintenance per hour",
+      "Repuestos que se gastan con el uso, divididos por las horas que duran. FDM: boquillas, lámina PEI, correas, ventiladores. Resina: FEP y pantalla LCD. Ejemplo: una pantalla de 300.000 que dura 2.000 h = 150 por hora.",
+      "Parts that wear out with use, divided by the hours they last. FDM: nozzles, PEI sheet, belts, fans. Resin: FEP and LCD screen. Example: a 300 screen lasting 2,000 h = 0.15 per hour."],
+    cfgMinOrder: ["Precio mínimo por pedido", "Minimum order price",
+      "Ningún pedido sale por menos de este valor, aunque la pieza sea muy pequeña. Así cubres tu tiempo de atender, preparar y entregar. Pon 0 para no usarlo.",
+      "No order is priced below this amount, however small the part. It covers your time to handle, prepare and deliver. Enter 0 to turn it off."],
+    cfgCommission: ["Comisión habitual", "Usual fee",
+      "La comisión que pagas casi siempre. Se pone sola en cada cotización nueva y la puedes cambiar en la calculadora pedido por pedido.",
+      "The fee you usually pay. It's filled in on every new quote and you can change it per order in the calculator."],
+    cfgDepositPct: ["Abono para iniciar", "Deposit to start",
+      "Porcentaje que pides por adelantado. Aparece con su valor en la cotización, en el PDF y en el mensaje de WhatsApp. Pon 0 si no pides abono.",
+      "Percentage you ask up front. It shows with its amount on the quote, the PDF and the WhatsApp message. Enter 0 if you don't ask for a deposit."],
+    cfgVolMinQty: ["Descuento por cantidad", "Quantity discount",
+      "Desde cuántas unidades se aplica solo el descuento por cantidad. Ejemplo: desde 10 unidades, 10% de descuento. Pon 0 para no usarlo.",
+      "From how many units the quantity discount applies automatically. Example: from 10 units, 10% off. Enter 0 to turn it off."],
+    cfgDryerWatts: ["Potencia del secador", "Dryer power",
+      "Watts de tu secador de filamento (la mayoría gasta entre 40 y 60 W). Se usa cuando pones horas de secado en la calculadora.",
+      "Watts of your filament dryer (most use 40–60 W). Used when you enter drying hours in the calculator."],
     calcFailRate: ["% de fallos / merma", "Failure / waste %",
       "Suma un porcentaje al costo del material y la máquina para cubrir impresiones que fallan, pruebas y desperdicio. Si 1 de cada 10 piezas falla, usa 10%. Para empezar, 5–10% en filamento y 10–15% en resina.",
       "Adds a percentage to material and machine cost to cover failed prints, tests and waste. If 1 in 10 parts fails, use 10%. Start with 5–10% for filament and 10–15% for resin."],
