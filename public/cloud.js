@@ -335,6 +335,7 @@
         <p class="tdx-note">${t("Precios en dólares. Se paga con tarjeta desde cualquier país de Latinoamérica y Estados Unidos. Los impuestos se calculan en el pago.", "Prices in USD. Pay by card from anywhere in Latin America and the United States. Taxes are calculated at checkout.")}</p>
         <h4 class="tdx-sub">${t("Tus datos", "Your data")}</h4>
         <div class="tdx-acc-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('tdxAccount').remove();TridexCloud.startTour(0)">🧭 ${t("Ver recorrido", "Take the tour")}</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="exportBackupJSON()">💾 ${t("Descargar copia completa", "Download full backup")}</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="exportOrdersCSV()">📊 ${t("Exportar pedidos (Excel)", "Export orders (Excel)")}</button>
           <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer">📂 ${t("Cargar copia", "Restore backup")}<input type="file" accept=".json" style="display:none" onchange="importBackupJSON(event)"></label>
@@ -378,7 +379,7 @@
   }
 
   // ---------------- Diálogo de confirmación reutilizable ----------------
-  function confirmDialog({ icon = "ℹ️", title, body, ok, cancel, tone = "warn" }) {
+  function confirmDialog({ icon = "ℹ️", title, body, ok, cancel, tone = "warn", alt }) {
     return new Promise((resolve) => {
       const el = modal("tdxConfirm", `
         <div class="tdx-dialog ${tone}">
@@ -387,13 +388,15 @@
           <div class="tdx-dialog-body">${body}</div>
           <div class="tdx-acc-actions" style="justify-content:flex-end">
             <button type="button" class="btn btn-outline btn-sm" id="tdxNo">${cancel || t("Cancelar", "Cancel")}</button>
-            <button type="button" class="btn btn-primary btn-sm" id="tdxYes">${ok || t("Continuar", "Continue")}</button>
+            ${alt ? `<button type="button" class="btn btn-outline btn-sm" id="tdxAlt">${alt}</button>` : ""}
+            <button type="button" class="btn ${tone === "danger" ? "btn-danger" : "btn-primary"} btn-sm" id="tdxYes">${ok || t("Continuar", "Continue")}</button>
           </div>
         </div>`);
       el.querySelector(".tdx-modal-card").classList.add("tdx-narrow");
       const done = (v) => { closeModal("tdxConfirm"); resolve(v); };
       el.querySelector("#tdxYes").onclick = () => done(true);
       el.querySelector("#tdxNo").onclick = () => done(false);
+      if (alt) el.querySelector("#tdxAlt").onclick = () => done("alt");
       el.addEventListener("click", (e) => { if (e.target === el) done(false); });
       setTimeout(() => el.querySelector("#tdxYes").focus(), 30);
     });
@@ -525,7 +528,9 @@
 
     await loadScript("app-core.js?v=1");
     injectAccountUI();
+    try { installHelpers(); } catch (e) { console.error(e); }
     hideBootScreen();
+    if (!(appData.settings && appData.settings.tourDone) && !new URLSearchParams(location.search).get("paid")) setTimeout(() => startTour(0), 500);
 
     // Volviendo del pago: revisar el plan unas veces mientras llega el aviso de Lemon Squeezy.
     if (new URLSearchParams(location.search).get("paid")) {
@@ -543,6 +548,279 @@
     setupPriceBar();
   }
 
-  window.TridexCloud = { save, allow, confirmDialog, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  // ---------------- Ayudas interactivas (diálogos, recorrido, "?") ----------------
+  const NO_UNDO = () => `<p class="tdx-muted-note">⚠️ ${t("Esta acción no se puede deshacer.", "This can't be undone.")}</p>`;
+
+  function wrapGlobal(name, makeWrapper) {
+    const orig = window[name];
+    if (typeof orig !== "function" || orig.__tdx) return;
+    const w = makeWrapper(orig);
+    w.__tdx = true;
+    window[name] = w;
+  }
+
+  async function confirmDelete(what, extra) {
+    return confirmDialog({
+      icon: "🗑️", tone: "danger",
+      title: t(`¿Eliminar ${what}?`, `Delete ${what}?`),
+      body: (extra || "") + NO_UNDO(),
+      ok: t("Sí, eliminar", "Yes, delete"), cancel: t("No, conservar", "No, keep it")
+    });
+  }
+
+  function installHelpers() {
+    const esc = escHtml;
+    const isOwner = () => typeof currentRole === "undefined" || currentRole !== "employee";
+
+    // 1 y 7 · Guardar pedido: avisar si falta nombre/cliente y avisar cerca del límite del plan Gratis.
+    wrapGlobal("saveQuoteAsOrder", (orig) => async function () {
+      const isNew = typeof editingOrderId === "undefined" || editingOrderId === null;
+      if (isNew) {
+        const pEl = document.getElementById("calcProjectName"), cEl = document.getElementById("calcClientName");
+        const missing = [];
+        if (pEl && !pEl.value.trim()) missing.push({ el: pEl, label: t("el nombre de la pieza", "the part name"), def: t("Pieza Impresa 3D", "Pieza Impresa 3D") });
+        if (cEl && !cEl.value.trim()) missing.push({ el: cEl, label: t("el cliente", "the customer"), def: "Cliente General" });
+        if (missing.length) {
+          const yes = await confirmDialog({
+            icon: "📝",
+            title: t("Falta información del pedido", "Order details are missing"),
+            body: `<p>${t("No escribiste", "You didn't enter")} <b>${missing.map((m) => m.label).join(t(" ni ", " or "))}</b>.</p>
+              <p>${t("Si lo guardas así, aparecerá como", "If you save it like this, it will show as")} <b>“${missing.map((m) => m.def).join(" · ")}”</b> ${t("y será difícil encontrarlo después en Pedidos y Clientes.", "and will be hard to find later in Orders and Customers.")}</p>`,
+            ok: t("Completar datos", "Fill in details"), cancel: t("Guardar así", "Save anyway")
+          });
+          if (yes) {
+            const f = missing[0].el;
+            f.scrollIntoView({ behavior: "smooth", block: "center" });
+            f.classList.add("tdx-attn"); f.focus();
+            setTimeout(() => f.classList.remove("tdx-attn"), 2500);
+            return;
+          }
+        }
+      }
+      const before = ordersThisMonth();
+      const r = orig.apply(this, arguments);
+      const after = ordersThisMonth();
+      const max = limits().ordersPerMonth;
+      if (isNew && after > before && Number.isFinite(max)) {
+        const left = max - after;
+        if (left <= 3) {
+          setTimeout(() => confirmDialog({
+            icon: left <= 0 ? "⛔" : "⏳",
+            title: left <= 0
+              ? t(`Usaste tus ${max} pedidos de este mes`, `You've used your ${max} orders this month`)
+              : t(`Te quedan ${left} de ${max} pedidos este mes`, `${left} of ${max} orders left this month`),
+            body: `<p>${t(`El plan Gratis permite guardar ${max} pedidos o cotizaciones por mes.`, `The Free plan lets you save ${max} orders or quotes per month.`)} ${left <= 0
+              ? t("Podrás guardar más el próximo mes, o pasarte a Pro para tenerlos ilimitados. La calculadora sigue funcionando.", "You can save more next month, or upgrade to Pro for unlimited. The calculator keeps working.")
+              : t("Cuando llegues al límite podrás seguir cotizando, pero no guardar nuevos pedidos hasta el próximo mes.", "When you reach the limit you can still quote, but not save new orders until next month.")}</p>`,
+            ok: t("Ver planes", "See plans"), cancel: t("Entendido", "Got it"), tone: "warn"
+          }).then((y) => { if (y) openUpgrade("orders"); }), 400);
+        }
+      }
+      return r;
+    });
+
+    // 2 · Confirmar antes de borrar.
+    wrapGlobal("deleteOrder", (orig) => async function (id) {
+      if (!isOwner()) return orig.apply(this, arguments);
+      const o = (appData.orders || []).find((x) => Number(x.id) === Number(id));
+      const what = o ? `${t("el pedido", "the order")} “${esc(o.project)}” ${t("de", "for")} ${esc(o.client)}` : t("este pedido", "this order");
+      const extra = o ? `<p>${t("Fecha", "Date")}: ${esc(o.date || "")} · ${t("Total", "Total")}: <b>${esc(typeof formatMoney === "function" ? formatMoney(Number(o.totalPrice) || 0) : o.totalPrice)}</b></p><p>${t("Desaparece de Pedidos, del Resumen y de las Finanzas. Si ya descontaste material del inventario, ese material no vuelve.", "It disappears from Orders, Summary and Finances. Material already deducted from inventory is not returned.")}</p>` : "";
+      if (await confirmDelete(what, extra)) return orig.apply(this, arguments);
+    });
+    wrapGlobal("deleteFilament", (orig) => async function (id) {
+      if (!isOwner() || (appData.filaments || []).length <= 1) return orig.apply(this, arguments);
+      const f = (appData.filaments || []).find((x) => Number(x.id) === Number(id));
+      const name = f ? [f.brand, f.colorName, f.type].filter(Boolean).join(" · ") : "";
+      if (await confirmDelete(`${t("el material", "the material")} “${esc(name)}”`, `<p>${t("Se quita del inventario y ya no aparecerá en la calculadora. Los pedidos guardados no cambian.", "It's removed from inventory and won't appear in the calculator. Saved orders don't change.")}</p>`)) return orig.apply(this, arguments);
+    });
+    wrapGlobal("deletePrinter", (orig) => async function (id) {
+      if (!isOwner() || (appData.printers || []).length <= 1) return orig.apply(this, arguments);
+      const p = (appData.printers || []).find((x) => Number(x.id) === Number(id));
+      if (await confirmDelete(`${t("la impresora", "the printer")} “${esc(p ? p.name : "")}”`, `<p>${t("Ya no podrás elegirla en la calculadora. Los pedidos guardados no cambian.", "You won't be able to pick it in the calculator. Saved orders don't change.")}</p>`)) return orig.apply(this, arguments);
+    });
+    wrapGlobal("deleteExpense", (orig) => async function (id) {
+      if (!isOwner()) return orig.apply(this, arguments);
+      const e = (appData.expenses || []).find((x) => Number(x.id) === Number(id));
+      const extra = e ? `<p>${esc(e.date || "")} · ${esc(e.category || "")} · <b>${esc(typeof formatMoney === "function" ? formatMoney(Number(e.amount) || 0) : e.amount)}</b></p><p>${t("Tus finanzas se recalculan sin este gasto. Si sumó material al inventario, ese material no se resta.", "Finances are recalculated without it. Material it added to inventory is not removed.")}</p>` : "";
+      if (await confirmDelete(`${t("el gasto", "the expense")} “${esc(e ? e.description || "" : "")}”`, extra)) return orig.apply(this, arguments);
+    });
+    wrapGlobal("deleteOtherMaterial", (orig) => async function (id) {
+      if (!isOwner()) return orig.apply(this, arguments);
+      const m = (appData.otherMaterials || []).find((x) => Number(x.id) === Number(id));
+      if (await confirmDelete(`${t("el insumo", "the supply")} “${esc(m ? m.name : "")}”`, `<p>${t("Se quita del inventario y de la lista de insumos de la calculadora.", "It's removed from inventory and from the calculator's supply list.")}</p>`)) return orig.apply(this, arguments);
+    });
+    wrapGlobal("deleteClientAt", (orig) => async function (i) {
+      if (!isOwner()) return orig.apply(this, arguments);
+      const c = (typeof lastClientDir !== "undefined" ? lastClientDir : [])[i];
+      if (!c || !c.record) return orig.apply(this, arguments);
+      const ok = await confirmDelete(`${t("la ficha de", "the record of")} ${esc(c.name)}`, `<p>${t("Se borran su teléfono, correo, ciudad y notas. <b>Sus pedidos no se borran</b>.", "Phone, email, city and notes are deleted. <b>Their orders are kept</b>.")}</p>`);
+      if (!ok) return;
+      const nc = window.confirm; window.confirm = () => true;
+      try { return orig.apply(this, arguments); } finally { window.confirm = nc; }
+    });
+
+    // 3 · Mostrar qué se va a descontar del inventario.
+    wrapGlobal("deductOrderFilament", (orig) => async function (orderId) {
+      const ord = (appData.orders || []).find((o) => Number(o.id) === Number(orderId));
+      if (!ord) return orig.apply(this, arguments);
+      const qty = Math.max(1, Number(ord.quantity) || 1);
+      const p = ord.calcParams || {};
+      const rows = [];
+      const fil = (id) => (appData.filaments || []).find((f) => String(f.id) === String(id));
+      const sup = (id) => (appData.otherMaterials || []).find((m) => String(m.id) === String(id));
+      const unit = (f) => (typeof materialUnit === "function" ? materialUnit(f) : "g");
+      const add = (name, used, have, u) => rows.push({ name, used, have, u });
+      if (Array.isArray(ord.filamentsUsed) && ord.filamentsUsed.length) {
+        ord.filamentsUsed.forEach((x) => { const f = fil(x.filamentId); if (f && x.gramsTotal > 0) add([f.brand, f.colorName].filter(Boolean).join(" · "), x.gramsTotal, Number(f.remainingWeight) || 0, unit(f)); });
+      } else { const f = fil(ord.filamentId); if (f) add(f.brand, Number(ord.gramsTotal) || 0, Number(f.remainingWeight) || 0, unit(f)); }
+      (p.extraCostItems || []).forEach((it) => { if (it.materialId == null) return; const m = sup(it.materialId); const used = (Number(it.qty) || 0) * qty; if (m && used > 0) add(m.name, used, Number(m.stock) || 0, m.unit || "und"); });
+      if (p.hasResin && p.coatMaterialId) { const f = fil(p.coatMaterialId); const used = Math.round((Number(p.resinGrams) || 0) * qty); if (f && used > 0) add(t("Resina de acabado ", "Coating resin ") + (f.brand || ""), used, Number(f.remainingWeight) || 0, "g"); }
+      if (!rows.length) return orig.apply(this, arguments);
+      const fmt = (n) => Number(n).toLocaleString(lang() === "en" ? "en-US" : "es-CO", { maximumFractionDigits: 1 });
+      const short = rows.some((r) => r.used > r.have);
+      const yes = await confirmDialog({
+        icon: "📦", tone: ord.stockDeducted || short ? "danger" : "warn",
+        title: t(`¿Descontar del inventario el pedido “${esc(ord.project)}”?`, `Deduct order “${esc(ord.project)}” from inventory?`),
+        body: `${ord.stockDeducted ? `<p class="tdx-danger-note">⚠️ ${t("<b>Este pedido ya se descontó antes.</b> Si continúas, se restará otra vez.", "<b>This order was already deducted.</b> Continuing will subtract it again.")}</p>` : ""}
+          <p>${t("Se restará lo siguiente:", "The following will be subtracted:")}</p>
+          <table class="tdx-mini-table"><tr><th>${t("Material / insumo", "Material / supply")}</th><th>${t("Se usa", "Used")}</th><th>${t("Quedará", "Left")}</th></tr>
+          ${rows.map((r) => `<tr class="${r.used > r.have ? "neg" : ""}"><td>${esc(r.name)}</td><td>−${fmt(r.used)} ${esc(r.u)}</td><td>${fmt(Math.max(0, r.have - r.used))} ${esc(r.u)}</td></tr>`).join("")}</table>
+          ${short ? `<p class="tdx-danger-note">${t("En rojo: no tienes suficiente en el inventario. Quedará en 0; revisa si compraste más y regístralo.", "In red: not enough in inventory. It will be set to 0; register any new purchases.")}</p>` : ""}`,
+        ok: t("Sí, descontar", "Yes, deduct"), cancel: t("Cancelar", "Cancel")
+      });
+      if (!yes) return;
+      const was = ord.stockDeducted; ord.stockDeducted = false;
+      try { return orig.apply(this, arguments); } finally { if (was && !ord.stockDeducted) ord.stockDeducted = was; }
+    });
+
+    // 4 · Cargar copia: avisar que reemplaza todo y ofrecer descargar la actual.
+    wrapGlobal("importBackupJSON", (orig) => async function (event) {
+      if (!isOwner()) return orig.apply(this, arguments);
+      const input = event && event.target;
+      const file = input && input.files ? input.files[0] : null;
+      if (!file) return orig.apply(this, arguments);
+      const n = (k) => (appData[k] || []).length;
+      const choice = await confirmDialog({
+        icon: "📂", tone: "danger",
+        title: t("Cargar esta copia reemplaza tus datos actuales", "Loading this backup replaces your current data"),
+        body: `<p>${t("Archivo", "File")}: <b>${esc(file.name)}</b></p>
+          <p>${t("Hoy tienes en tu cuenta:", "Your account currently has:")}</p>
+          <ul><li><b>${n("orders")}</b> ${t("pedidos", "orders")}</li><li><b>${n("filaments")}</b> ${t("materiales", "materials")} · <b>${n("otherMaterials")}</b> ${t("insumos", "supplies")}</li><li><b>${n("clients")}</b> ${t("fichas de clientes", "customer records")} · <b>${n("expenses")}</b> ${t("gastos", "expenses")}</li></ul>
+          <p>${t("Todo eso se <b>borra y se cambia</b> por lo que trae el archivo. Te recomendamos descargar primero una copia de lo que tienes ahora.", "All of it is <b>erased and replaced</b> by the file's contents. We recommend downloading a backup of what you have now first.")}</p>`,
+        ok: t("Reemplazar", "Replace"), cancel: t("Cancelar", "Cancel"),
+        alt: t("💾 Descargar copia y continuar", "💾 Download backup and continue")
+      });
+      if (choice === "alt") { try { exportBackupJSON(); } catch (e) {} }
+      if (choice === true || choice === "alt") return orig.apply(this, arguments);
+      if (input) input.value = "";
+    });
+
+    installHelpIcons();
+    if (window.MutationObserver) {
+      let tm = null;
+      new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(installHelpIcons, 300); }).observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  // 6 · Íconos "?" junto a los campos que confunden.
+  const HELP = {
+    calcFailRate: ["% de fallos / merma", "Failure / waste %",
+      "Suma un porcentaje al costo del material y la máquina para cubrir impresiones que fallan, pruebas y desperdicio. Si 1 de cada 10 piezas falla, usa 10%. Para empezar, 5–10% en filamento y 10–15% en resina.",
+      "Adds a percentage to material and machine cost to cover failed prints, tests and waste. If 1 in 10 parts fails, use 10%. Start with 5–10% for filament and 10–15% for resin."],
+    calcWeightPurge: ["Purga / torre de limpieza", "Purge / wipe tower",
+      "Gramos que se botan al cambiar de color (torre de purga, \"poop\" de AMS/MMU). El laminador los muestra aparte del peso de la pieza. Se cobran y se descuentan del Color 1. Si imprimes en un solo color, déjalo en 0.",
+      "Grams wasted when switching colors (wipe tower, AMS/MMU purge). Your slicer shows it separately from the part weight. It's charged and deducted from Color 1. For single-color prints, leave 0."],
+    calcResinPrintMl: ["ml por pieza", "ml per part",
+      "Mililitros de resina de UNA pieza incluyendo soportes y base (raft). Lo muestra el laminador (Chitubox, Lychee). Si el laminador da gramos, ml ≈ g ÷ 1,1.",
+      "Resin ml for ONE part including supports and raft. Your slicer (Chitubox, Lychee) shows it. If it shows grams, ml ≈ g ÷ 1.1."],
+    calcResinPerPlate: ["Piezas por placa", "Parts per plate",
+      "Cuántas piezas salen en una misma impresión. El IPA, los consumibles, el curado y la luz por placa se reparten entre ellas: más piezas por placa = cada una sale más barata.",
+      "How many parts come out of one print. IPA, consumables, curing and power per plate are split among them: more parts per plate = cheaper per part."],
+    calcResinIpaMl: ["Alcohol IPA por placa", "IPA per plate",
+      "Alcohol que se gasta o se ensucia lavando una placa. Si cambias 1 litro de IPA cada 10 placas, pon 100 ml.",
+      "Alcohol used or dirtied washing one plate. If you replace 1 liter every 10 plates, enter 100 ml."],
+    calcResinPlateSupplies: ["Consumibles por placa", "Consumables per plate",
+      "Guantes, toallas de papel, filtros y el desgaste del FEP y la pantalla, repartidos por placa. Ejemplo: un FEP de 40.000 que dura 40 placas = 1.000 por placa.",
+      "Gloves, paper towels, filters and FEP/screen wear, split per plate. Example: a 40 FEP lasting 40 plates = 1 per plate."],
+    calcResinCureMin: ["Curado UV por placa", "UV curing per plate",
+      "Minutos que la estación de lavado/curado trabaja por placa. Se usa para calcular la luz que consume.",
+      "Minutes the wash/cure station runs per plate. Used to compute its power use."],
+    calcPostMinutes: ["Post-proceso", "Post-processing",
+      "Tu tiempo de trabajo manual por unidad: quitar soportes, lijar, pintar, empacar. Se cobra con la tarifa por hora de Configuración.",
+      "Your manual work time per unit: removing supports, sanding, painting, packing. Charged at the hourly rate in Settings."],
+    calcDesignHours: ["Diseño / modelado", "Design / modeling",
+      "Horas que dedicas a modelar o ajustar el archivo. Se cobra una sola vez por pedido, no por unidad.",
+      "Hours spent modeling or fixing the file. Charged once per order, not per unit."],
+    calcProfitMargin: ["Margen de ganancia", "Markup",
+      "Porcentaje que se suma sobre el costo total. 100% = vendes al doble de lo que te cuesta. Ojo: no es lo mismo que el margen sobre el precio de venta (100% sobre costo = 50% del precio).",
+      "Percentage added on top of total cost. 100% = you sell at twice your cost. Note: it's not the same as margin on price (100% markup = 50% of price)."],
+    calcDiscount: ["Descuento", "Discount", "Se resta del precio con ganancia, antes del IVA. Úsalo para clientes frecuentes o pedidos grandes y mira que el precio no quede por debajo del costo.", "Subtracted from the price with profit, before tax. Use it for repeat customers or large orders, and check the price doesn't drop below cost."],
+    calcTax: ["IVA / impuesto", "VAT / tax", "Se suma al final, sobre el precio con descuento. Si no cobras IVA (por ejemplo, no eres responsable de IVA), déjalo en 0.", "Added at the end, on the discounted price. If you don't charge tax, leave 0."],
+    calcExtraManual: ["Costo manual adicional", "Additional manual cost", "Cualquier gasto extra por unidad que no esté en el inventario: tornillos sueltos, envío, pintura comprada para este pedido.", "Any extra per-unit cost not in inventory: loose screws, shipping, paint bought for this order."],
+    calcResinClientExtra: ["Plus estético / riesgo", "Aesthetic / risk premium", "Un valor extra por unidad por el acabado brillante o por el riesgo de dañar la pieza al aplicar la resina.", "An extra per-unit amount for the glossy finish or the risk of damaging the part while coating."],
+    prtLifespan: ["Vida útil", "Lifespan", "Horas que esperas que la impresora trabaje antes de reemplazarla o repararla a fondo. El costo de la máquina se divide entre estas horas para cobrar el desgaste. FDM: 3.000–6.000 h. Resina: pantalla LCD 1.000–2.000 h.", "Hours you expect the printer to run before replacing or overhauling it. Machine cost is divided by these hours to charge for wear. FDM: 3,000–6,000 h. Resin: LCD screen 1,000–2,000 h."],
+    prtWatts: ["Consumo promedio", "Average power", "Watts que gasta en promedio mientras imprime (no el máximo de la fuente). Con la cama caliente una FDM suele estar entre 100 y 250 W; una de resina entre 30 y 70 W. Un medidor de enchufe te da el dato real.", "Average watts while printing (not the PSU maximum). With a heated bed an FDM usually draws 100–250 W; a resin printer 30–70 W. A plug-in meter gives the real number."],
+    prtCost: ["Costo de la máquina", "Machine cost", "Lo que pagaste por la impresora más sus repuestos importantes. Se recupera poco a poco en cada pedido según las horas de impresión.", "What you paid for the printer plus major spare parts. It's recovered little by little in each order based on print hours."],
+    cfgKwhCost: ["Costo de la luz", "Power cost", "Valor de 1 kWh en tu recibo de energía (total a pagar ÷ kWh consumidos).", "Price of 1 kWh on your power bill (total ÷ kWh used)."],
+    cfgLowSpoolGrams: ["Alerta de bobina baja", "Low spool alert", "Cuando a un material le queden estos gramos o menos, el inventario te avisa para que compres a tiempo.", "When a material has this many grams or fewer left, inventory warns you to restock."],
+    cfgDesignRate: ["Tarifa de diseño", "Design rate", "Lo que cobras por cada hora de modelado 3D.", "What you charge per hour of 3D modeling."],
+    cfgLaborRate: ["Tarifa de post-proceso", "Post-processing rate", "Lo que vale una hora de tu trabajo manual (lijar, pintar, quitar soportes).", "What one hour of your manual work is worth (sanding, painting, removing supports)."]
+  };
+
+  function installHelpIcons() {
+    Object.keys(HELP).forEach((id) => {
+      const input = document.getElementById(id);
+      if (!input) return;
+      const box = input.parentElement;
+      const label = box && box.querySelector("label");
+      if (!label || label.querySelector(".tdx-help")) return;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "tdx-help"; b.textContent = "?";
+      b.setAttribute("data-no-translate", ""); b.setAttribute("aria-label", t("Ayuda", "Help"));
+      b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showHelp(id); };
+      label.appendChild(b);
+    });
+  }
+  function showHelp(id) {
+    const h = HELP[id]; if (!h) return;
+    const el = modal("tdxHelp", `<div class="tdx-dialog"><div class="tdx-dialog-icon">💡</div><h3>${t(h[0], h[1])}</h3><div class="tdx-dialog-body"><p>${t(h[2], h[3])}</p></div>
+      <div class="tdx-acc-actions" style="justify-content:flex-end"><button type="button" class="btn btn-primary btn-sm" id="tdxHelpOk">${t("Entendido", "Got it")}</button></div></div>`);
+    el.querySelector(".tdx-modal-card").classList.add("tdx-narrow");
+    el.querySelector("#tdxHelpOk").onclick = () => closeModal("tdxHelp");
+  }
+
+  // 5 · Recorrido de bienvenida en 4 pasos.
+  const TOUR = [
+    { tab: "calculadora", icon: "🧮", es: ["Cotizador", "Elige FDM o resina, la impresora, el material y los gramos o ml que te da el laminador. El precio se calcula solo y abajo puedes <b>guardarlo como pedido</b> o sacar el PDF."], en: ["Quote calculator", "Pick FDM or resin, the printer, the material and the grams or ml from your slicer. The price is calculated instantly and you can <b>save it as an order</b> or export a PDF."] },
+    { tab: "inventario", icon: "📦", es: ["Inventario", "Registra tus bobinas, resinas e insumos (argollas, pintura, empaques). Al descontar un pedido se restan solos y te avisa cuando algo se está acabando."], en: ["Inventory", "Register your spools, resins and supplies (rings, paint, packaging). Deducting an order subtracts them automatically and warns you when something runs low."] },
+    { tab: "pedidos", icon: "📋", es: ["Pedidos", "Aquí quedan tus cotizaciones y pedidos. Cambia el estado (en impresión, listo, entregado), edítalos o descuenta el material."], en: ["Orders", "Your quotes and orders live here. Change the status (printing, ready, delivered), edit them or deduct material."] },
+    { tab: "resumen", icon: "📊", es: ["Resumen", "Ventas, costos y ganancia del mes de un vistazo. En Configuración pon tu costo de luz y tus tarifas para que todo sea exacto."], en: ["Summary", "Sales, costs and profit for the month at a glance. In Settings, enter your power cost and rates so everything is accurate."] }
+  ];
+  function startTour(i = 0) {
+    const s = TOUR[i]; if (!s) return;
+    try { if (typeof switchTab === "function") switchTab(s.tab); } catch (e) {}
+    const [title, body] = lang() === "en" ? s.en : s.es;
+    const last = i === TOUR.length - 1;
+    const el = modal("tdxTour", `<div class="tdx-dialog tdx-tour">
+      <div class="tdx-tour-steps">${TOUR.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join("")}</div>
+      <div class="tdx-dialog-icon">${s.icon}</div><h3>${i + 1}/${TOUR.length} · ${title}</h3>
+      <div class="tdx-dialog-body"><p>${body}</p></div>
+      <div class="tdx-acc-actions" style="justify-content:space-between">
+        <button type="button" class="btn btn-outline btn-sm" id="tdxTourSkip">${last ? t("Cerrar", "Close") : t("Saltar", "Skip")}</button>
+        <span>${i > 0 ? `<button type="button" class="btn btn-outline btn-sm" id="tdxTourBack">← ${t("Atrás", "Back")}</button> ` : ""}<button type="button" class="btn btn-primary btn-sm" id="tdxTourNext">${last ? t("¡Empezar a cotizar!", "Start quoting!") : t("Siguiente", "Next") + " →"}</button></span>
+      </div></div>`);
+    el.classList.add("tdx-tour-wrap");
+    if (!appData.settings.tourDone) { appData.settings.tourDone = true; save(appData); }
+    el.querySelector(".tdx-modal-card").classList.add("tdx-narrow");
+    const finish = (goCalc) => {
+      closeModal("tdxTour");
+      if (goCalc) try { switchTab("calculadora"); } catch (e) {}
+    };
+    el.querySelector("#tdxTourSkip").onclick = () => finish(false);
+    el.querySelector("#tdxTourNext").onclick = () => last ? finish(true) : startTour(i + 1);
+    const back = el.querySelector("#tdxTourBack"); if (back) back.onclick = () => startTour(i - 1);
+  }
+
+  window.TridexCloud = { save, allow, confirmDialog, startTour, showHelp, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

@@ -88,3 +88,16 @@ body.tdx-no-employees button[onclick="lockApp()"],body.tdx-no-employees #roleBad
 .tdx-dialog-body li{margin:3px 0}
 .tdx-dialog.warn{border-left:3px solid #f59e0b;padding-left:14px}
 .tdx-attn{outline:2px solid #f59e0b!important;box-shadow:0 0 0 6px rgba(245,158,11,.2)!important;transition:box-shadow .3s}
+.tdx-dialog.danger{border-left:3px solid #ef4444;padding-left:14px}
+.tdx-muted-note{color:#94a3b8;font-size:.85rem}
+.tdx-danger-note{color:#fecaca;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:8px;padding:8px 10px}
+.tdx-mini-table{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:.88rem}
+.tdx-mini-table th,.tdx-mini-table td{padding:6px 8px;border-bottom:1px solid #334155;text-align:left}
+.tdx-mini-table th{color:#94a3b8;font-weight:600}
+.tdx-mini-table tr.neg td{color:#fca5a5}
+.tdx-help{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-left:6px;border-radius:50%;border:1px solid #475569;background:#0f172a;color:#93c5fd;font-size:.72rem;font-weight:700;cursor:pointer;vertical-align:middle;padding:0;line-height:1}
+.tdx-help:hover{background:#3b82f6;color:#fff;border-color:#3b82f6}
+.tdx-tour-steps{display:flex;gap:6px;margin-bottom:12px}
+.tdx-tour-steps span{flex:1;height:4px;border-radius:4px;background:#334155}
+.tdx-tour-steps span.on{background:#3b82f6}
+.tdx-acc-actions .btn-danger{background:#ef4444;color:#fff;border:0}
