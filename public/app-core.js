@@ -1856,18 +1856,18 @@
                 const pct = Math.round(((sales - lastSales) / lastSales) * 100);
                 salesSub.innerHTML = `<span class="${pct >= 0 ? "delta-up" : "delta-down"}">${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}%</span> vs. mes anterior · ${cur.length} entregados`;
             } else {
-                salesSub.textContent = `${cur.length} pedidos entregados este mes`;
+                salesSub.textContent = currentLanguage === "en" ? `${cur.length} orders delivered this month` : `${cur.length} pedidos entregados este mes`;
             }
         }
         setText("dashMonthProfit", formatMoney(profit));
-        setText("dashMonthProfitSub", sales > 0 ? `Margen ${Math.round((profit / sales) * 100)}% sobre ventas` : "Sin ventas entregadas este mes");
+        setText("dashMonthProfitSub", sales > 0 ? (currentLanguage === "en" ? `${Math.round((profit / sales) * 100)}% margin on sales` : `Margen ${Math.round((profit / sales) * 100)}% sobre ventas`) : (currentLanguage === "en" ? "No delivered sales this month" : "Sin ventas entregadas este mes"));
 
         const active = orders.filter(o => st(o) !== "entregado" && st(o) !== "cancelado");
         setText("dashActiveCount", String(active.length));
         const printing = active.filter(o => st(o) === "en impresión").length;
-        setText("dashActiveSub", `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);
+        setText("dashActiveSub", currentLanguage === "en" ? `${printing} printing · ${active.filter(o => st(o) === "listo").length} ready for pickup` : `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);
         setText("dashPending", formatMoney(sum(active.filter(o => st(o) !== "cotizado"), "totalPrice")));
-        setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} en cotizaciones sin confirmar`);
+        setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} ` + (currentLanguage === "en" ? "in unconfirmed quotes" : "en cotizaciones sin confirmar"));
 
         // Flujo del taller
         const pipe = document.getElementById("dashPipeline");

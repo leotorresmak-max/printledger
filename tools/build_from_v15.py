@@ -1,6 +1,7 @@
 import re, sys
 SRC = "/mnt/project-files/gestor/gestor_negocio_3d_v15.html"
-OUT = "/mnt/project-files/saas/public/"
+import os
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public") + "/"
 src = open(SRC, encoding="utf-8").read()
 
 def rep(s, old, new, count=None, must=True):
@@ -106,6 +107,13 @@ core = rep(core, """    function addPrinter() {
 # 9) run init even though DOMContentLoaded already fired (script loaded after login)
 core = rep(core, '    window.addEventListener("DOMContentLoaded", () => {\n        setCoatingType',
            '    (function (run) { if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", run); else run(); })(() => {\n        setCoatingType', count=1)
+
+# 10) i18n gaps in the dashboard (dynamic text)
+_L = 'currentLanguage === "en"'
+core = rep(core, 'salesSub.textContent = `${cur.length} pedidos entregados este mes`;', 'salesSub.textContent = ' + _L + ' ? `${cur.length} orders delivered this month` : `${cur.length} pedidos entregados este mes`;')
+core = rep(core, '`Margen ${Math.round((profit / sales) * 100)}% sobre ventas` : "Sin ventas entregadas este mes"', '(' + _L + ' ? `${Math.round((profit / sales) * 100)}% margin on sales` : `Margen ${Math.round((profit / sales) * 100)}% sobre ventas`) : (' + _L + ' ? "No delivered sales this month" : "Sin ventas entregadas este mes")')
+core = rep(core, 'setText("dashActiveSub", `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);', 'setText("dashActiveSub", ' + _L + ' ? `${printing} printing · ${active.filter(o => st(o) === "listo").length} ready for pickup` : `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);')
+core = rep(core, 'setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} en cotizaciones sin confirmar`);', 'setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} ` + (' + _L + ' ? "in unconfirmed quotes" : "en cotizaciones sin confirmar"));')
 core = generic(core)
 # rename brand in titles
 core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"PrintLedger | Quotes, Orders & Inventory"').replace('"Gestor de Negocio 3D | Cotizaciones e Inventario"', '"PrintLedger | Cotizaciones e Inventario"')

@@ -34,8 +34,16 @@
   function guessCurrency() {
     const loc = (navigator.language || "").toUpperCase();
     const map = { CO: "COP", MX: "MXN", AR: "ARS", CL: "CLP", PE: "PEN", ES: "EUR", BR: "BRL", GT: "GTQ", UY: "UYU", DO: "DOP", CR: "CRC", BO: "BOB", PY: "PYG", HN: "HNL", NI: "NIO", PA: "PAB", US: "USD", EC: "USD", SV: "USD" };
+    const TZ = { Bogota: "COP", Mexico_City: "MXN", Monterrey: "MXN", Cancun: "MXN", Tijuana: "MXN", Merida: "MXN", Chihuahua: "MXN", Hermosillo: "MXN", Mazatlan: "MXN",
+      Buenos_Aires: "ARS", Cordoba: "ARS", Mendoza: "ARS", Santiago: "CLP", Lima: "PEN", Sao_Paulo: "BRL", Fortaleza: "BRL", Recife: "BRL", Manaus: "BRL", Bahia: "BRL",
+      Guatemala: "GTQ", Montevideo: "UYU", Santo_Domingo: "DOP", Costa_Rica: "CRC", La_Paz: "BOB", Asuncion: "PYG", Tegucigalpa: "HNL", Managua: "NIO", Panama: "PAB",
+      Guayaquil: "USD", El_Salvador: "USD", Puerto_Rico: "USD", Madrid: "EUR" };
+    try {
+      const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").split("/").pop();
+      if (TZ[tz]) return TZ[tz];
+    } catch (e) {}
     const region = loc.split("-")[1];
-    return map[region] || (loc.startsWith("EN") ? "USD" : "USD");
+    return map[region] || "USD";
   }
   function niceRound(n) {
     if (!n) return 0;
@@ -67,7 +75,7 @@
   }
 
   // ---------------- Estado ----------------
-  const state = { client: null, user: null, account: null, pending: null, timer: null, saving: false, lastError: null };
+  const state = { client: null, user: null, account: null, pending: null, timer: null, saving: false, lastError: null, version: null, conflict: false };
 
   function effectivePlan() { return (state.account && state.account.effective_plan) || "free"; }
   function limits() { return PLANS[effectivePlan()] || PLANS.free; }
@@ -97,7 +105,8 @@
     const map = {
       saving: ["⏳", t("Guardando…", "Saving…"), "saving"],
       saved: ["☁️", t("Guardado", "Saved"), "saved"],
-      error: ["⚠️", t("Sin guardar · reintentando", "Not saved · retrying"), "error"]
+      error: ["⚠️", t("Sin guardar · reintentando", "Not saved · retrying"), "error"],
+      conflict: ["🔄", t("Cambios en otro dispositivo", "Changed on another device"), "error"]
     };
     const [icon, label, cls] = map[status] || map.saved;
     el.className = "tdx-sync " + cls;
@@ -116,7 +125,22 @@
     const payload = state.pending;
     state.pending = null;
     state.saving = true;
-    const { error } = await state.client.from("app_data").upsert({ user_id: state.user.id, data: payload });
+    if (state.conflict) { state.saving = false; return; }
+    let error = null;
+    if (state.version) {
+      // Solo guarda si nadie más cambió los datos desde la última carga (otro celular o computador).
+      const res = await state.client.from("app_data").update({ data: payload })
+        .eq("user_id", state.user.id).eq("updated_at", state.version).select("updated_at");
+      error = res.error;
+      if (!error) {
+        if (!res.data || !res.data.length) { state.saving = false; state.pending = payload; showConflict(); return; }
+        state.version = res.data[0].updated_at;
+      }
+    } else {
+      const res = await state.client.from("app_data").upsert({ user_id: state.user.id, data: payload }).select("updated_at");
+      error = res.error;
+      if (!error && res.data && res.data[0]) state.version = res.data[0].updated_at;
+    }
     state.saving = false;
     if (error) {
       state.lastError = error;
@@ -146,6 +170,32 @@
 
   function alertToast(msg) {
     if (typeof showToast === "function") showToast(msg); else alert(msg);
+  }
+
+  function showConflict() {
+    state.conflict = true;
+    setSync("conflict");
+    clearTimeout(state.timer);
+    modal("tdxConflict", `
+      <h3>🔄 ${t("Tus datos cambiaron en otro dispositivo", "Your data changed on another device")}</h3>
+      <p class="tdx-note" style="font-size:.92rem">${t("Abriste PrintLedger en otro celular o computador y allí se guardaron cambios más nuevos. Para no borrarlos, recarga y vuelve a hacer el último cambio.", "PrintLedger was used on another phone or computer and newer changes were saved there. To avoid overwriting them, reload and redo your last change.")}</p>
+      <div class="tdx-acc-actions">
+        <button type="button" class="btn btn-primary btn-sm" onclick="location.reload()">🔄 ${t("Recargar con lo último", "Reload latest")}</button>
+        <button type="button" class="btn btn-outline btn-sm" id="tdxForce">${t("Guardar lo mío encima", "Overwrite with mine")}</button>
+      </div>`);
+    const f = document.getElementById("tdxForce");
+    if (f) f.onclick = async () => {
+      if (!confirm(t("Se reemplazarán los cambios hechos en el otro dispositivo. ¿Continuar?", "Changes made on the other device will be replaced. Continue?"))) return;
+      state.conflict = false; state.version = null; closeModal("tdxConflict");
+      if (!state.pending) { try { state.pending = JSON.parse(JSON.stringify(appData)); } catch (e) {} }
+      flush();
+    };
+  }
+
+  async function checkRemoteVersion() {
+    if (!state.client || !state.version || state.pending || state.saving || state.conflict) return;
+    const { data } = await state.client.from("app_data").select("updated_at").eq("user_id", state.user.id).maybeSingle();
+    if (data && data.updated_at && new Date(data.updated_at) > new Date(state.version)) showConflict();
   }
 
   // ---------------- Límites del plan (en el navegador) ----------------
@@ -213,6 +263,7 @@
     const btn = document.getElementById("tdxPlanBtn");
     if (btn) btn.textContent = `⭐ ${planBadgeText()}`;
     document.body.classList.toggle("tdx-plan-free", effectivePlan() === "free");
+    document.body.classList.toggle("tdx-no-employees", !limits().employees);
   }
 
   function modal(id, inner) {
@@ -282,6 +333,17 @@
         </div>
         ${plansHtml(period, highlight)}
         <p class="tdx-note">${t("Precios en dólares. Se paga con tarjeta desde cualquier país de Latinoamérica y Estados Unidos. Los impuestos se calculan en el pago.", "Prices in USD. Pay by card from anywhere in Latin America and the United States. Taxes are calculated at checkout.")}</p>
+        <h4 class="tdx-sub">${t("Tus datos", "Your data")}</h4>
+        <div class="tdx-acc-actions">
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportBackupJSON()">💾 ${t("Descargar copia completa", "Download full backup")}</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="exportOrdersCSV()">📊 ${t("Exportar pedidos (Excel)", "Export orders (Excel)")}</button>
+          <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer">📂 ${t("Cargar copia", "Restore backup")}<input type="file" accept=".json" style="display:none" onchange="importBackupJSON(event)"></label>
+        </div>
+        <h4 class="tdx-sub">${t("Cuenta", "Account")}</h4>
+        <div class="tdx-acc-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="tdxPass">🔑 ${t("Cambiar contraseña", "Change password")}</button>
+          ${CFG.supportEmail ? `<a class="btn btn-outline btn-sm" href="mailto:${escHtml(CFG.supportEmail)}?subject=${encodeURIComponent(t("Eliminar mi cuenta de PrintLedger", "Delete my PrintLedger account"))}">🗑️ ${t("Pedir eliminar mi cuenta", "Request account deletion")}</a>` : ""}
+        </div>
         <div class="tdx-acc-actions">
           ${a.portal_url ? `<a class="btn btn-outline btn-sm" href="${escHtml(a.portal_url)}" target="_blank" rel="noopener">💳 ${t("Gestionar o cancelar suscripción", "Manage or cancel subscription")}</a>` : ""}
           <button type="button" class="btn btn-outline btn-sm" id="tdxRefresh">🔄 ${t("Ya pagué, actualizar", "I paid, refresh")}</button>
@@ -290,6 +352,13 @@
         <p class="tdx-legal"><a href="${escHtml(CFG.termsUrl || "#")}" target="_blank">${t("Términos", "Terms")}</a> · <a href="${escHtml(CFG.privacyUrl || "#")}" target="_blank">${t("Privacidad", "Privacy")}</a>${CFG.supportEmail ? ` · ${escHtml(CFG.supportEmail)}` : ""}</p>`);
       el.querySelectorAll(".tdx-period button").forEach((b) => b.onclick = () => { period = b.dataset.p; render(); });
       el.querySelector("#tdxLogout").onclick = logout;
+      el.querySelector("#tdxPass").onclick = async () => {
+        const pw = prompt(t("Nueva contraseña (mínimo 8 caracteres):", "New password (at least 8 characters):"));
+        if (!pw) return;
+        if (pw.length < 8) return alertToast(t("La contraseña debe tener al menos 8 caracteres.", "Password must be at least 8 characters."));
+        const { error } = await state.client.auth.updateUser({ password: pw });
+        alertToast(error ? error.message : t("Contraseña actualizada.", "Password updated."));
+      };
       el.querySelector("#tdxRefresh").onclick = async () => { await loadAccount(); refreshAccountUI(); openAccount(null, highlight); alertToast(t("Plan actualizado: ", "Plan updated: ") + planName(effectivePlan())); };
     };
     render();
@@ -306,6 +375,35 @@
     if (error) throw error;
     state.account = data || { effective_plan: "free", plan: "free" };
     return state.account;
+  }
+
+  // ---------------- Barra de precio flotante en el cotizador ----------------
+  function setupPriceBar() {
+    const box = document.querySelector(".quote-result-box");
+    const total = document.getElementById("resTotalPrice");
+    if (!box || !total || document.getElementById("tdxPriceBar")) return;
+    const bar = document.createElement("div");
+    bar.id = "tdxPriceBar"; bar.className = "no-print"; bar.setAttribute("data-no-translate", "");
+    bar.innerHTML = `<div><small id="tdxPbLabel"></small><strong id="tdxPbTotal"></strong></div>
+      <button type="button" class="btn btn-sm" id="tdxPbSee"></button>
+      <button type="button" class="btn btn-sm btn-primary" id="tdxPbSave"></button>`;
+    document.body.appendChild(bar);
+    bar.querySelector("#tdxPbSee").onclick = () => box.scrollIntoView({ behavior: "smooth", block: "center" });
+    bar.querySelector("#tdxPbSave").onclick = () => { if (typeof saveQuoteAsOrder === "function") saveQuoteAsOrder(); };
+    let boxVisible = true;
+    const sync = () => {
+      const tab = document.getElementById("tab-calculadora");
+      const onCalc = tab && tab.classList.contains("active");
+      document.getElementById("tdxPbLabel").textContent = t("Precio sugerido", "Suggested price");
+      document.getElementById("tdxPbTotal").textContent = total.textContent;
+      document.getElementById("tdxPbSee").textContent = t("Ver detalle", "Details");
+      document.getElementById("tdxPbSave").textContent = "✅ " + t("Guardar pedido", "Save order");
+      bar.classList.toggle("show", !!onCalc && !boxVisible);
+    };
+    new IntersectionObserver((entries) => { boxVisible = entries[0].isIntersecting; sync(); }).observe(box);
+    new MutationObserver(sync).observe(total, { childList: true, characterData: true, subtree: true });
+    document.querySelectorAll(".tab-btn").forEach((b) => b.addEventListener("click", () => setTimeout(sync, 50)));
+    sync();
   }
 
   // ---------------- Primer ingreso ----------------
@@ -353,14 +451,16 @@
 
     try {
       await loadAccount();
-      const { data: row, error } = await state.client.from("app_data").select("data").eq("user_id", state.user.id).maybeSingle();
+      const { data: row, error } = await state.client.from("app_data").select("data, updated_at").eq("user_id", state.user.id).maybeSingle();
       if (error) throw error;
       let data = row && row.data && Object.keys(row.data).length ? row.data : null;
+      if (row && row.updated_at) state.version = row.updated_at;
       if (!data) {
         data = await onboarding();
         showBootScreen(`<div class="tdx-spinner"></div><p>${t("Preparando tu taller…", "Setting up your workshop…")}</p>`);
-        const { error: insErr } = await state.client.from("app_data").upsert({ user_id: state.user.id, data });
+        const { data: ins, error: insErr } = await state.client.from("app_data").upsert({ user_id: state.user.id, data }).select("updated_at");
         if (insErr) throw insErr;
+        if (ins && ins[0]) state.version = ins[0].updated_at;
       }
       if (!data.settings) data.settings = {};
       if (!data.settings.currencyCode) data.settings.currencyCode = "COP";
@@ -386,7 +486,9 @@
       refreshAccountUI();
       alertToast(t("¡Gracias! Tu plan: ", "Thank you! Your plan: ") + planName(effectivePlan()));
     }
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAccount().then(refreshAccountUI).catch(() => {}); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadAccount().then(refreshAccountUI).catch(() => {}); checkRemoteVersion().catch(() => {}); } });
+    window.addEventListener("focus", () => checkRemoteVersion().catch(() => {}));
+    setupPriceBar();
   }
 
   window.TridexCloud = { save, allow, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
