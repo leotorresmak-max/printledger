@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PrintLedger · Gestor para talleres de impresión 3D</title>
+<meta name="description" content="Cotiza, controla inventario de filamento y resina, y mide tus ganancias. Para talleres de impresión 3D en Latinoamérica y Estados Unidos.">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+  body{background:#0b1222;color:#f8fafc;line-height:1.5}
+  a{color:inherit}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+  nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+  .brand{font-weight:800;font-size:1.2rem;display:flex;gap:8px;align-items:center}
+  .nav-r{display:flex;gap:10px;align-items:center}
+  select{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:6px 8px}
+  .btn{display:inline-block;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700;font-size:.95rem;border:1px solid transparent;cursor:pointer}
+  .btn.p{background:#3b82f6;color:#fff}.btn.p:hover{background:#2563eb}
+  .btn.o{border-color:#334155;color:#e2e8f0}
+  .hero{padding:70px 0 60px;text-align:center;background:radial-gradient(800px 400px at 50% -10%,rgba(59,130,246,.3),transparent)}
+  .pill{display:inline-block;font-size:.8rem;color:#c4b5fd;border:1px solid rgba(139,92,246,.5);padding:5px 12px;border-radius:999px;margin-bottom:18px}
+  h1{font-size:clamp(2rem,5vw,3.3rem);line-height:1.1;max-width:820px;margin:0 auto 18px}
+  h1 em{font-style:normal;background:linear-gradient(90deg,#60a5fa,#a78bfa);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:#94a3b8;font-size:1.1rem;max-width:640px;margin:0 auto 28px}
+  .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .small{color:#64748b;font-size:.85rem;margin-top:12px}
+  section{padding:60px 0}
+  h2{font-size:1.8rem;text-align:center;margin-bottom:10px}
+  .sec-sub{text-align:center;color:#94a3b8;margin-bottom:34px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .f{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:20px}
+  .f b{display:block;margin:8px 0 6px}
+  .f p{color:#94a3b8;font-size:.92rem}
+  .ico{font-size:1.6rem}
+  .period{display:flex;justify-content:center;margin-bottom:22px}
+  .period div{background:#1e293b;border:1px solid #334155;border-radius:999px;padding:3px}
+  .period button{background:none;border:0;color:#94a3b8;padding:8px 16px;border-radius:999px;cursor:pointer}
+  .period button.on{background:#3b82f6;color:#fff}
+  .plan{background:#1e293b;border:1px solid #334155;border-radius:18px;padding:24px;display:flex;flex-direction:column}
+  .plan.hl{border-color:#8b5cf6;box-shadow:0 0 0 1px #8b5cf6,0 20px 50px rgba(139,92,246,.25)}
+  .plan h3{color:#c4b5fd;text-transform:uppercase;font-size:.85rem;letter-spacing:.08em}
+  .price{font-size:2.3rem;font-weight:800;margin:6px 0 14px}
+  .price small{font-size:.9rem;color:#94a3b8;font-weight:500}
+  .plan ul{list-style:none;flex:1;margin-bottom:18px}
+  .plan li{padding:6px 0 6px 24px;position:relative;color:#cbd5e1;font-size:.93rem}
+  .plan li:before{content:"✓";position:absolute;left:0;color:#10b981;font-weight:800}
+  .plan .btn{text-align:center}
+  details{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px 18px;margin-bottom:10px}
+  summary{cursor:pointer;font-weight:600}
+  details p{color:#94a3b8;margin-top:8px;font-size:.93rem}
+  footer{border-top:1px solid #1e293b;padding:26px 0;color:#64748b;font-size:.85rem;text-align:center}
+  footer a{color:#94a3b8;margin:0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="brand">🧊 <span class="app-name">PrintLedger</span></div>
+    <div class="nav-r">
+      <select id="lang" aria-label="Idioma / Language"><option value="es">ES</option><option value="en">EN</option></select>
+      <a class="btn o" href="login.html" data-i="login"></a>
+      <a class="btn p" href="login.html?mode=signup" data-i="start"></a>
+    </div>
+  </nav>
+</div>
+
+<header class="hero"><div class="wrap">
+  <div class="pill" data-i="pill"></div>
+  <h1 data-i="h1"></h1>
+  <p class="lead" data-i="lead"></p>
+  <div class="cta"><a class="btn p" href="login.html?mode=signup" data-i="start2"></a><a class="btn o" href="#precios" data-i="seePrices"></a></div>
+  <p class="small" data-i="noCard"></p>
+</div></header>
+
+<section><div class="wrap">
+  <h2 data-i="fTitle"></h2><p class="sec-sub" data-i="fSub"></p>
+  <div class="grid" id="features"></div>
+</div></section>
+
+<section id="precios"><div class="wrap">
+  <h2 data-i="pTitle"></h2><p class="sec-sub" data-i="pSub"></p>
+  <div class="period"><div><button data-p="monthly" class="on" data-i="monthly"></button><button data-p="yearly" data-i="yearly"></button></div></div>
+  <div class="grid" id="plans"></div>
+</div></section>
+
+<section><div class="wrap" style="max-width:780px">
+  <h2 data-i="qTitle"></h2><br>
+  <div id="faq"></div>
+</div></section>
+
+<footer><div class="wrap">© <span id="y"></span> <span class="app-name">PrintLedger</span> · <a href="terminos.html" data-i="terms"></a><a href="privacidad.html" data-i="privacy"></a></div></footer>
+
+<script src="config.js?v=1"></script>
+<script>
+(function () {
+  const CFG = window.TRIDEX_CONFIG || {};
+  const P = CFG.prices || { pro: { monthly: 7, yearly: 70 }, taller: { monthly: 15, yearly: 150 } };
+  const T = {
+    es: { login: "Entrar", start: "Probar gratis", start2: "Empieza gratis 14 días", seePrices: "Ver precios", pill: "Para talleres de filamento (FDM) y resina",
+      h1: "Cotiza bien, <em>controla tu inventario</em> y gana más con tu impresora 3D",
+      lead: "Calcula el costo real de cada pieza (material, luz, desgaste de la máquina, post-proceso e insumos), envía la cotización por WhatsApp o PDF y descuenta el stock automáticamente.",
+      noCard: "Sin tarjeta para la prueba · Funciona en computador y celular · Español e inglés",
+      fTitle: "Todo tu taller en un solo lugar", fSub: "Hecho por un taller de impresión 3D, para talleres de impresión 3D.",
+      pTitle: "Precios simples en dólares", pSub: "Paga con tarjeta desde cualquier país de Latinoamérica o Estados Unidos. Cancela cuando quieras.",
+      monthly: "Mensual", yearly: "Anual · 2 meses gratis", mo: "/mes", yr: "/año", choose: "Empezar", free: "Gratis", qTitle: "Preguntas frecuentes", terms: "Términos", privacy: "Privacidad", popular: "Más elegido",
+      features: [["🧮","Calculadora FDM y resina","Gramos o ml, multicolor, purga, tasa de fallo, energía y desgaste de la impresora."],["📦","Inventario con alertas","Bobinas, resinas, argollas, imanes, NFC y empaques, con aviso de stock bajo."],["🧾","Cotizaciones que venden","PDF con tu logo o mensaje listo para WhatsApp, con validez y condiciones."],["📈","Finanzas y ganancias","Ventas, gastos, margen real y resumen del mes de un vistazo."],["👥","Clientes y pedidos","Historial por cliente y estados: cotizado, en producción, entregado."],["🌎","Tu moneda, tu idioma","COP, MXN, USD, ARS, CLP, PEN y más. En español o inglés."]],
+      faq: [["¿Necesito instalar algo?","No. Entras desde el navegador con tu correo y contraseña, en computador o celular."],["¿Mis datos están seguros?","Se guardan en la nube y solo tú puedes verlos con tu cuenta. Puedes descargar una copia cuando quieras."],["¿Qué pasa al terminar la prueba?","Pasas al plan Gratis sin perder nada. Si quieres seguir con todo, eliges Pro o Taller."],["¿Puedo pagar desde mi país?","Sí, con tarjeta de crédito o débito internacional. Los impuestos se calculan en el pago."],["¿Puedo cancelar?","Sí, cuando quieras desde Mi cuenta, y mantienes el plan hasta el final del periodo pagado."]],
+      plans: { free: ["Calculadora FDM y resina","15 pedidos o cotizaciones al mes","1 impresora","Inventario completo","Cotización por WhatsApp"], pro: ["Todo lo de Gratis","Pedidos y cotizaciones ilimitados","PDF con tu logo","Hasta 3 impresoras","Finanzas y reportes"], taller: ["Todo lo de Pro","Impresoras ilimitadas","Modo empleado con PIN","Soporte prioritario"] } },
+    en: { login: "Sign in", start: "Try free", start2: "Start your 14-day free trial", seePrices: "See pricing", pill: "For filament (FDM) and resin print shops",
+      h1: "Quote right, <em>track your inventory</em> and earn more with your 3D printer",
+      lead: "Get the real cost of every part (material, power, machine wear, post-processing and supplies), send the quote by WhatsApp or PDF and deduct stock automatically.",
+      noCard: "No card for the trial · Works on desktop and mobile · English and Spanish",
+      fTitle: "Your whole print shop in one place", fSub: "Built by a 3D print shop, for 3D print shops.",
+      pTitle: "Simple pricing in USD", pSub: "Pay by card from anywhere in Latin America or the United States. Cancel anytime.",
+      monthly: "Monthly", yearly: "Yearly · 2 months free", mo: "/mo", yr: "/yr", choose: "Get started", free: "Free", qTitle: "FAQ", terms: "Terms", privacy: "Privacy", popular: "Most popular",
+      features: [["🧮","FDM & resin calculator","Grams or ml, multicolor, purge, failure rate, power and printer wear."],["📦","Inventory with alerts","Spools, resins, rings, magnets, NFC and packaging, with low-stock alerts."],["🧾","Quotes that sell","PDF with your logo or a WhatsApp-ready message, with validity and terms."],["📈","Finance & profit","Sales, expenses, real margin and a monthly summary at a glance."],["👥","Customers & orders","History per customer and statuses: quoted, in production, delivered."],["🌎","Your currency, your language","USD, MXN, COP, ARS, CLP, PEN and more. In English or Spanish."]],
+      faq: [["Do I need to install anything?","No. Sign in from your browser with email and password, on desktop or mobile."],["Is my data safe?","It is stored in the cloud and only you can see it with your account. Download a backup anytime."],["What happens after the trial?","You move to the Free plan without losing anything. Pick Pro or Workshop to keep everything."],["Can I pay from my country?","Yes, with any international credit or debit card. Taxes are calculated at checkout."],["Can I cancel?","Yes, anytime from My account, and you keep your plan until the end of the paid period."]],
+      plans: { free: ["FDM & resin calculator","15 orders or quotes / month","1 printer","Full inventory","WhatsApp quotes"], pro: ["Everything in Free","Unlimited orders & quotes","PDF with your logo","Up to 3 printers","Finance & reports"], taller: ["Everything in Pro","Unlimited printers","Employee mode with PIN","Priority support"] } }
+  };
+  let L = localStorage.getItem("tridex_lang") || ((navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es");
+  let period = "monthly";
+  const $ = (s) => document.querySelector(s);
+  function paint() {
+    const D = T[L];
+    document.documentElement.lang = L; $("#lang").value = L;
+    document.querySelectorAll("[data-i]").forEach((el) => { el.innerHTML = D[el.dataset.i]; });
+    document.querySelectorAll(".period button").forEach((b) => b.classList.toggle("on", b.dataset.p === period));
+    $("#features").innerHTML = D.features.map(([i, b, p]) => `<div class="f"><div class="ico">${i}</div><b>${b}</b><p>${p}</p></div>`).join("");
+    const per = period === "yearly" ? D.yr : D.mo;
+    const card = (key, name, price, hl) => `<div class="plan ${hl ? "hl" : ""}"><h3>${name}${hl ? ` · ${D.popular}` : ""}</h3>
+      <div class="price">${price === 0 ? D.free : `US$${price}<small>${per}</small>`}</div>
+      <ul>${D.plans[key].map((x) => `<li>${x}</li>`).join("")}</ul>
+      <a class="btn ${hl ? "p" : "o"}" href="login.html?mode=signup">${D.choose}</a></div>`;
+    $("#plans").innerHTML = card("free", L === "en" ? "Free" : "Gratis", 0) + card("pro", "Pro", P.pro[period], true) + card("taller", L === "en" ? "Workshop" : "Taller", P.taller[period]);
+    $("#faq").innerHTML = D.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("");
+    if (CFG.appName) document.querySelectorAll(".app-name").forEach((e) => e.textContent = CFG.appName);
+  }
+  $("#lang").onchange = (e) => { L = e.target.value; localStorage.setItem("tridex_lang", L); paint(); };
+  document.querySelectorAll(".period button").forEach((b) => b.onclick = () => { period = b.dataset.p; paint(); });
+  $("#y").textContent = new Date().getFullYear();
+  paint();
+})();
+</script>
+</body>
+</html>

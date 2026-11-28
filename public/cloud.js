@@ -1,0 +1,394 @@
+/* =====================================================================
+   PrintLedger · capa de nube del gestor
+   - Inicio de sesión obligatorio (Supabase Auth)
+   - Datos de cada taller guardados en la nube (tabla app_data)
+   - Planes Gratis / Pro / Taller con cobro en Lemon Squeezy
+   El gestor (app-core.js) solo se carga después de validar la sesión.
+   ===================================================================== */
+(function () {
+  "use strict";
+  const CFG = window.TRIDEX_CONFIG || {};
+  const LANG_KEY = "tridex_lang";
+
+  // ---------------- Planes ----------------
+  const PLANS = {
+    free:   { ordersPerMonth: 15,       printers: 1,        pdf: false, logo: false, employees: false },
+    pro:    { ordersPerMonth: Infinity, printers: 3,        pdf: true,  logo: true,  employees: false },
+    taller: { ordersPerMonth: Infinity, printers: Infinity, pdf: true,  logo: true,  employees: true  }
+  };
+  const PLAN_NAMES = { free: ["Gratis", "Free"], pro: ["Pro", "Pro"], taller: ["Taller", "Workshop"] };
+
+  // ---------------- Idioma ----------------
+  function lang() {
+    try { if (typeof currentLanguage !== "undefined" && currentLanguage) return currentLanguage; } catch (e) {}
+    return localStorage.getItem(LANG_KEY) || ((navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es");
+  }
+  const t = (es, en) => (lang() === "en" ? en : es);
+  const planName = (p) => (PLAN_NAMES[p] || PLAN_NAMES.free)[lang() === "en" ? 1 : 0];
+  const escHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------------- Monedas ----------------
+  // Valores iniciales aproximados por país (el usuario los ajusta en Configuración).
+  const USD_RATE = { USD: 1, COP: 4000, MXN: 18, ARS: 1000, CLP: 950, PEN: 3.7, EUR: 0.92, BRL: 5.5, GTQ: 7.7, UYU: 40, DOP: 60, CRC: 510, BOB: 6.9, PYG: 7800, HNL: 25, NIO: 37, PAB: 1 };
+  const ZERO_DECIMALS = ["COP", "CLP", "PYG", "ARS", "CRC"];
+  function guessCurrency() {
+    const loc = (navigator.language || "").toUpperCase();
+    const map = { CO: "COP", MX: "MXN", AR: "ARS", CL: "CLP", PE: "PEN", ES: "EUR", BR: "BRL", GT: "GTQ", UY: "UYU", DO: "DOP", CR: "CRC", BO: "BOB", PY: "PYG", HN: "HNL", NI: "NIO", PA: "PAB", US: "USD", EC: "USD", SV: "USD" };
+    const region = loc.split("-")[1];
+    return map[region] || (loc.startsWith("EN") ? "USD" : "USD");
+  }
+  function niceRound(n) {
+    if (!n) return 0;
+    const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - 1);
+    return Math.round(n / mag) * mag;
+  }
+  function starterData(businessName, currencyCode, language) {
+    const r = USD_RATE[currencyCode] || 1;
+    const usd = { kwh: 0.16, design: 15, labor: 10, printer: 600, spool: 20, ring: 0.1, pencil: 0.25, sheet: 0.03 };
+    const v = currencyCode === "COP"
+      ? { kwh: 950, design: 25000, labor: 15000, printer: 2400000, spool: 65000, ring: 400, pencil: 800, sheet: 100 }
+      : Object.fromEntries(Object.entries(usd).map(([k, x]) => [k, ZERO_DECIMALS.includes(currencyCode) ? niceRound(x * r) : Math.round(x * r * 100) / 100]));
+    return {
+      settings: {
+        businessName: businessName || "Mi Taller 3D", currency: "$ ", currencyCode, language,
+        kwhCost: v.kwh, designRate: v.design, laborRate: v.labor, lowSpoolThreshold: 150,
+        companyLogoDataUrl: "", ownerPinHash: "", employeePinHash: ""
+      },
+      printers: [{ id: 1, name: language === "en" ? "My FDM printer" : "Mi impresora FDM", type: "fdm", watts: 150, cost: v.printer, lifespanHours: 4000 }],
+      filaments: [
+        { id: 1, brand: "Genérico", type: "PLA", colorName: language === "en" ? "Black" : "Negro", colorHex: "#1e293b", initialWeight: 1000, remainingWeight: 1000, cost: v.spool },
+        { id: 2, brand: "Genérico", type: "PLA", colorName: language === "en" ? "White" : "Blanco", colorHex: "#f8fafc", initialWeight: 1000, remainingWeight: 1000, cost: v.spool }
+      ],
+      otherMaterials: [
+        { id: 1, name: language === "en" ? "Keychain ring" : "Argolla para llavero", unit: "unidad", stock: 50, unitCost: v.ring, colorName: "Plateado", colorHex: "#cbd5e1", category: "Argollas y herrajes", minStock: 10 }
+      ],
+      orders: [], expenses: [], clients: []
+    };
+  }
+
+  // ---------------- Estado ----------------
+  const state = { client: null, user: null, account: null, pending: null, timer: null, saving: false, lastError: null };
+
+  function effectivePlan() { return (state.account && state.account.effective_plan) || "free"; }
+  function limits() { return PLANS[effectivePlan()] || PLANS.free; }
+  function monthStart() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`; }
+  function ordersThisMonth() {
+    try { return (appData.orders || []).filter((o) => String(o.date || "") >= monthStart()).length; } catch (e) { return 0; }
+  }
+
+  // ---------------- Pantalla de carga ----------------
+  function showBootScreen(html) {
+    let el = document.getElementById("tridexBoot");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "tridexBoot";
+      el.setAttribute("data-no-translate", "");
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `<div class="tdx-boot-card">${html}</div>`;
+    el.style.display = "flex";
+  }
+  function hideBootScreen() { const el = document.getElementById("tridexBoot"); if (el) el.style.display = "none"; }
+
+  // ---------------- Guardado en la nube ----------------
+  function setSync(status) {
+    const el = document.getElementById("tdxSync");
+    if (!el) return;
+    const map = {
+      saving: ["⏳", t("Guardando…", "Saving…"), "saving"],
+      saved: ["☁️", t("Guardado", "Saved"), "saved"],
+      error: ["⚠️", t("Sin guardar · reintentando", "Not saved · retrying"), "error"]
+    };
+    const [icon, label, cls] = map[status] || map.saved;
+    el.className = "tdx-sync " + cls;
+    el.textContent = `${icon} ${label}`;
+  }
+
+  function save(data) {
+    state.pending = JSON.parse(JSON.stringify(data));
+    setSync("saving");
+    clearTimeout(state.timer);
+    state.timer = setTimeout(flush, 900);
+  }
+
+  async function flush() {
+    if (!state.pending || state.saving) return;
+    const payload = state.pending;
+    state.pending = null;
+    state.saving = true;
+    const { error } = await state.client.from("app_data").upsert({ user_id: state.user.id, data: payload });
+    state.saving = false;
+    if (error) {
+      state.lastError = error;
+      const msg = String(error.message || "");
+      if (msg.includes("PLAN_LIMIT")) {
+        setSync("error");
+        openUpgrade(msg.includes("PRINTERS") ? "printers" : "orders");
+        return; // no se reintenta: el usuario debe mejorar su plan
+      }
+      if (msg.includes("DATA_TOO_LARGE")) {
+        alertToast(t("Tus datos superan 5 MB. Usa un logo más liviano.", "Your data exceeds 5 MB. Use a smaller logo."));
+      }
+      if (!state.pending) state.pending = payload;
+      setSync("error");
+      clearTimeout(state.timer);
+      state.timer = setTimeout(flush, 5000);
+      return;
+    }
+    if (state.pending) { flush(); return; }
+    setSync("saved");
+  }
+
+  window.addEventListener("beforeunload", (e) => {
+    if (state.pending || state.saving) { e.preventDefault(); e.returnValue = ""; }
+  });
+  window.addEventListener("online", () => { if (state.pending) flush(); });
+
+  function alertToast(msg) {
+    if (typeof showToast === "function") showToast(msg); else alert(msg);
+  }
+
+  // ---------------- Límites del plan (en el navegador) ----------------
+  // El servidor vuelve a verificar pedidos e impresoras (ver schema.sql).
+  function allow(feature) {
+    const L = limits();
+    let ok = true;
+    if (feature === "orders") ok = ordersThisMonth() < L.ordersPerMonth;
+    else if (feature === "printers") { try { ok = (appData.printers || []).length < L.printers; } catch (e) {} }
+    else ok = !!L[feature];
+    if (!ok) openUpgrade(feature);
+    return ok;
+  }
+
+  const FEATURE_MSG = {
+    orders: () => t(`El plan Gratis incluye ${PLANS.free.ordersPerMonth} pedidos o cotizaciones guardadas al mes. Pásate a Pro para tenerlos ilimitados.`, `The Free plan includes ${PLANS.free.ordersPerMonth} saved orders or quotes per month. Upgrade to Pro for unlimited.`),
+    printers: () => effectivePlan() === "pro"
+      ? t("El plan Pro incluye hasta 3 impresoras. El plan Taller no tiene límite.", "The Pro plan includes up to 3 printers. The Workshop plan has no limit.")
+      : t("El plan Gratis incluye 1 impresora. Pro incluye 3 y Taller no tiene límite.", "The Free plan includes 1 printer. Pro includes 3 and Workshop is unlimited."),
+    pdf: () => t("Las cotizaciones en PDF con tu marca son parte del plan Pro.", "Branded PDF quotes are part of the Pro plan."),
+    logo: () => t("Agregar el logo de tu empresa es parte del plan Pro.", "Adding your company logo is part of the Pro plan."),
+    employees: () => t("El modo empleado con PIN y permisos es parte del plan Taller.", "Employee mode with PINs and permissions is part of the Workshop plan.")
+  };
+
+  // ---------------- Interfaz de cuenta y planes ----------------
+  function checkoutUrl(key) {
+    const base = (CFG.checkout || {})[key];
+    if (!base || base.includes("TU-TIENDA")) return null;
+    const u = new URL(base);
+    u.searchParams.set("checkout[custom][user_id]", state.user.id);
+    if (state.user.email) u.searchParams.set("checkout[email]", state.user.email);
+    u.searchParams.set("checkout[custom][lang]", lang());
+    return u.toString();
+  }
+
+  function trialDaysLeft() {
+    const a = state.account || {};
+    if (!a.trial_ends_at || ["active", "on_trial", "past_due"].includes(a.sub_status)) return 0;
+    const ms = new Date(a.trial_ends_at) - new Date();
+    return ms > 0 ? Math.ceil(ms / 86400000) : 0;
+  }
+
+  function planBadgeText() {
+    const days = trialDaysLeft();
+    if (days > 0 && state.account.plan === "free") return t(`Prueba Pro · ${days} días`, `Pro trial · ${days} days`);
+    return `${t("Plan", "Plan")} ${planName(effectivePlan())}`;
+  }
+
+  function injectAccountUI() {
+    const controls = document.querySelector(".topbar-controls");
+    if (controls && !document.getElementById("tdxPlanBtn")) {
+      const sync = document.createElement("span");
+      sync.id = "tdxSync"; sync.className = "tdx-sync saved"; sync.setAttribute("data-no-translate", "");
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.id = "tdxPlanBtn"; btn.className = "btn btn-sm tdx-plan-btn"; btn.setAttribute("data-no-translate", "");
+      btn.onclick = () => openAccount();
+      controls.prepend(btn);
+      controls.prepend(sync);
+    }
+    refreshAccountUI();
+    setSync("saved");
+  }
+
+  function refreshAccountUI() {
+    const btn = document.getElementById("tdxPlanBtn");
+    if (btn) btn.textContent = `⭐ ${planBadgeText()}`;
+    document.body.classList.toggle("tdx-plan-free", effectivePlan() === "free");
+  }
+
+  function modal(id, inner) {
+    closeModal(id);
+    const wrap = document.createElement("div");
+    wrap.id = id; wrap.className = "tdx-modal"; wrap.setAttribute("data-no-translate", "");
+    wrap.innerHTML = `<div class="tdx-modal-card">${inner}</div>`;
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) closeModal(id); });
+    document.body.appendChild(wrap);
+    return wrap;
+  }
+  function closeModal(id) { const el = document.getElementById(id); if (el) el.remove(); }
+
+  function plansHtml(period, highlight) {
+    const P = CFG.prices || { pro: { monthly: 7, yearly: 70 }, taller: { monthly: 15, yearly: 150 } };
+    const cur = effectivePlan();
+    const per = period === "yearly" ? t("/año", "/yr") : t("/mes", "/mo");
+    const card = (key, price, features, ckKey) => {
+      const isCur = cur === key && (key === "free" || (state.account && state.account.sub_status));
+      const url = ckKey ? checkoutUrl(ckKey) : null;
+      let action;
+      if (key === "free") action = `<span class="tdx-plan-cta muted">${cur === "free" ? t("Tu plan actual", "Your current plan") : t("Incluido", "Included")}</span>`;
+      else if (isCur) action = `<span class="tdx-plan-cta muted">${t("Tu plan actual", "Your current plan")}</span>`;
+      else if (url) action = `<a class="btn btn-primary tdx-plan-cta" href="${escHtml(url)}" target="_blank" rel="noopener">${t("Elegir", "Choose")} ${planName(key)}</a>`;
+      else action = `<span class="tdx-plan-cta muted">${t("Pago aún no configurado", "Checkout not set up yet")}</span>`;
+      return `<div class="tdx-plan ${highlight === key ? "hl" : ""}">
+        <div class="tdx-plan-name">${planName(key)}</div>
+        <div class="tdx-plan-price">${price === 0 ? t("Gratis", "Free") : `US$${price}<small>${per}</small>`}</div>
+        <ul>${features.map((f) => `<li>${f}</li>`).join("")}</ul>${action}</div>`;
+    };
+    return `<div class="tdx-plans">
+      ${card("free", 0, [t("Calculadora FDM y resina", "FDM & resin calculator"), t("15 pedidos o cotizaciones al mes", "15 orders or quotes / month"), t("1 impresora", "1 printer"), t("Inventario de filamento, resina e insumos", "Filament, resin & supplies inventory"), t("Cotización por WhatsApp", "WhatsApp quotes")])}
+      ${card("pro", P.pro[period], [t("Todo lo de Gratis", "Everything in Free"), t("Pedidos y cotizaciones ilimitados", "Unlimited orders & quotes"), t("PDF de cotización con tu logo", "PDF quotes with your logo"), t("Hasta 3 impresoras", "Up to 3 printers"), t("Finanzas y reportes de ganancia", "Finance & profit reports")], period === "yearly" ? "pro_yearly" : "pro_monthly")}
+      ${card("taller", P.taller[period], [t("Todo lo de Pro", "Everything in Pro"), t("Impresoras ilimitadas", "Unlimited printers"), t("Modo empleado con PIN y permisos", "Employee mode with PINs & permissions"), t("Soporte prioritario", "Priority support")], period === "yearly" ? "taller_yearly" : "taller_monthly")}
+    </div>`;
+  }
+
+  function openUpgrade(feature) {
+    const msg = (FEATURE_MSG[feature] || FEATURE_MSG.orders)();
+    openAccount(msg, feature === "employees" || (feature === "printers" && effectivePlan() === "pro") ? "taller" : "pro");
+  }
+
+  function openAccount(message, highlight) {
+    const a = state.account || {};
+    let period = "monthly";
+    const statusLabel = {
+      active: t("Activa", "Active"), on_trial: t("En prueba", "Trial"), past_due: t("Pago pendiente", "Payment due"),
+      cancelled: t("Cancelada (activa hasta el fin del periodo)", "Cancelled (active until period end)"), expired: t("Vencida", "Expired"),
+      paused: t("Pausada", "Paused"), unpaid: t("Sin pagar", "Unpaid")
+    }[a.sub_status] || t("Sin suscripción", "No subscription");
+    const days = trialDaysLeft();
+    const render = () => {
+      const el = modal("tdxAccount", `
+        <button class="tdx-x" aria-label="Cerrar" onclick="document.getElementById('tdxAccount').remove()">✕</button>
+        ${message ? `<div class="tdx-upsell">🔒 ${escHtml(message)}</div>` : ""}
+        <h3>${t("Mi cuenta y plan", "My account & plan")}</h3>
+        <div class="tdx-acc-grid">
+          <div><span>${t("Correo", "Email")}</span><strong>${escHtml(state.user.email || "")}</strong></div>
+          <div><span>${t("Plan actual", "Current plan")}</span><strong>${planName(effectivePlan())}</strong></div>
+          <div><span>${t("Suscripción", "Subscription")}</span><strong>${statusLabel}</strong></div>
+          ${days > 0 ? `<div><span>${t("Prueba gratis", "Free trial")}</span><strong>${days} ${t("días restantes", "days left")}</strong></div>` : ""}
+          ${effectivePlan() === "free" ? `<div><span>${t("Pedidos este mes", "Orders this month")}</span><strong>${ordersThisMonth()} / ${PLANS.free.ordersPerMonth}</strong></div>` : ""}
+        </div>
+        <div class="tdx-period">
+          <button type="button" class="${period === "monthly" ? "on" : ""}" data-p="monthly">${t("Mensual", "Monthly")}</button>
+          <button type="button" class="${period === "yearly" ? "on" : ""}" data-p="yearly">${t("Anual · 2 meses gratis", "Yearly · 2 months free")}</button>
+        </div>
+        ${plansHtml(period, highlight)}
+        <p class="tdx-note">${t("Precios en dólares. Se paga con tarjeta desde cualquier país de Latinoamérica y Estados Unidos. Los impuestos se calculan en el pago.", "Prices in USD. Pay by card from anywhere in Latin America and the United States. Taxes are calculated at checkout.")}</p>
+        <div class="tdx-acc-actions">
+          ${a.portal_url ? `<a class="btn btn-outline btn-sm" href="${escHtml(a.portal_url)}" target="_blank" rel="noopener">💳 ${t("Gestionar o cancelar suscripción", "Manage or cancel subscription")}</a>` : ""}
+          <button type="button" class="btn btn-outline btn-sm" id="tdxRefresh">🔄 ${t("Ya pagué, actualizar", "I paid, refresh")}</button>
+          <button type="button" class="btn btn-outline btn-sm" id="tdxLogout">🚪 ${t("Cerrar sesión", "Sign out")}</button>
+        </div>
+        <p class="tdx-legal"><a href="${escHtml(CFG.termsUrl || "#")}" target="_blank">${t("Términos", "Terms")}</a> · <a href="${escHtml(CFG.privacyUrl || "#")}" target="_blank">${t("Privacidad", "Privacy")}</a>${CFG.supportEmail ? ` · ${escHtml(CFG.supportEmail)}` : ""}</p>`);
+      el.querySelectorAll(".tdx-period button").forEach((b) => b.onclick = () => { period = b.dataset.p; render(); });
+      el.querySelector("#tdxLogout").onclick = logout;
+      el.querySelector("#tdxRefresh").onclick = async () => { await loadAccount(); refreshAccountUI(); openAccount(null, highlight); alertToast(t("Plan actualizado: ", "Plan updated: ") + planName(effectivePlan())); };
+    };
+    render();
+  }
+
+  async function logout() {
+    if (state.pending || state.saving) { clearTimeout(state.timer); await flush(); }
+    await state.client.auth.signOut();
+    location.href = "login.html";
+  }
+
+  async function loadAccount() {
+    const { data, error } = await state.client.rpc("my_account");
+    if (error) throw error;
+    state.account = data || { effective_plan: "free", plan: "free" };
+    return state.account;
+  }
+
+  // ---------------- Primer ingreso ----------------
+  function onboarding() {
+    return new Promise((resolve) => {
+      const currencies = ["USD", "COP", "MXN", "ARS", "CLP", "PEN", "BRL", "GTQ", "CRC", "DOP", "UYU", "BOB", "PYG", "HNL", "NIO", "PAB", "EUR"];
+      const guess = guessCurrency();
+      showBootScreen(`
+        <div class="tdx-logo">🧊</div>
+        <h2>${t("Bienvenido a", "Welcome to")} ${escHtml(CFG.appName || "PrintLedger")}</h2>
+        <p>${t("Tres datos y tu taller queda listo. Tienes 14 días del plan Pro gratis.", "Three quick details and your workshop is ready. You get 14 days of Pro for free.")}</p>
+        <label>${t("Nombre de tu taller o empresa", "Your workshop or company name")}</label>
+        <input id="obName" placeholder="${t("Ej: Impresiones 3D Andes", "e.g. Andes 3D Prints")}">
+        <label>${t("Moneda para tus precios", "Currency for your prices")}</label>
+        <select id="obCur">${currencies.map((c) => `<option ${c === guess ? "selected" : ""}>${c}</option>`).join("")}</select>
+        <label>${t("Idioma", "Language")}</label>
+        <select id="obLang"><option value="es" ${lang() === "es" ? "selected" : ""}>Español</option><option value="en" ${lang() === "en" ? "selected" : ""}>English</option></select>
+        <button class="btn btn-primary" id="obGo" style="width:100%;margin-top:16px;">${t("Crear mi taller", "Create my workshop")}</button>
+        <p class="tdx-note">${t("Los costos iniciales son aproximados para tu moneda; ajústalos en Configuración.", "Starting costs are approximate for your currency; adjust them in Settings.")}</p>`);
+      document.getElementById("obLang").onchange = (e) => { localStorage.setItem(LANG_KEY, e.target.value); onboarding().then(resolve); };
+      document.getElementById("obGo").onclick = () => {
+        const l = document.getElementById("obLang").value;
+        localStorage.setItem(LANG_KEY, l);
+        resolve(starterData(document.getElementById("obName").value.trim(), document.getElementById("obCur").value, l));
+      };
+    });
+  }
+
+  // ---------------- Arranque ----------------
+  function loadScript(src) {
+    return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); });
+  }
+
+  async function boot() {
+    showBootScreen(`<div class="tdx-spinner"></div><p>${t("Cargando tu taller…", "Loading your workshop…")}</p>`);
+    if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("TU-PROYECTO") || !window.supabase) {
+      showBootScreen(`<h2>⚙️ ${t("Falta configurar", "Setup needed")}</h2><p>${t("Completa config.js con los datos de Supabase (ver GUIA.md).", "Fill in config.js with your Supabase details (see GUIA.md).")}</p>`);
+      return;
+    }
+    state.client = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+    const { data: { session } } = await state.client.auth.getSession();
+    if (!session) { location.replace("login.html"); return; }
+    state.user = session.user;
+    state.client.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") location.replace("login.html"); });
+
+    try {
+      await loadAccount();
+      const { data: row, error } = await state.client.from("app_data").select("data").eq("user_id", state.user.id).maybeSingle();
+      if (error) throw error;
+      let data = row && row.data && Object.keys(row.data).length ? row.data : null;
+      if (!data) {
+        data = await onboarding();
+        showBootScreen(`<div class="tdx-spinner"></div><p>${t("Preparando tu taller…", "Setting up your workshop…")}</p>`);
+        const { error: insErr } = await state.client.from("app_data").upsert({ user_id: state.user.id, data });
+        if (insErr) throw insErr;
+      }
+      if (!data.settings) data.settings = {};
+      if (!data.settings.currencyCode) data.settings.currencyCode = "COP";
+      window.TRIDEX_INITIAL_DATA = data;
+    } catch (err) {
+      console.error(err);
+      showBootScreen(`<h2>⚠️ ${t("No pudimos cargar tus datos", "We couldn't load your data")}</h2><p>${escHtml(err.message || err)}</p><button class="btn btn-primary" onclick="location.reload()">${t("Reintentar", "Retry")}</button>`);
+      return;
+    }
+
+    await loadScript("app-core.js?v=1");
+    injectAccountUI();
+    hideBootScreen();
+
+    // Volviendo del pago: revisar el plan unas veces mientras llega el aviso de Lemon Squeezy.
+    if (new URLSearchParams(location.search).get("paid")) {
+      history.replaceState(null, "", location.pathname);
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        await loadAccount().catch(() => {});
+        if (effectivePlan() !== "free" && state.account.sub_status) break;
+      }
+      refreshAccountUI();
+      alertToast(t("¡Gracias! Tu plan: ", "Thank you! Your plan: ") + planName(effectivePlan()));
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) loadAccount().then(refreshAccountUI).catch(() => {}); });
+  }
+
+  window.TridexCloud = { save, allow, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
+})();

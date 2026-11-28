@@ -1,0 +1,132 @@
+import re, sys
+SRC = "/mnt/project-files/gestor/gestor_negocio_3d_v15.html"
+OUT = "/mnt/project-files/saas/public/"
+src = open(SRC, encoding="utf-8").read()
+
+def rep(s, old, new, count=None, must=True):
+    n = s.count(old)
+    if must and n == 0:
+        sys.exit("NOT FOUND: " + old[:80])
+    if count is not None and n != count:
+        sys.exit(f"COUNT {n}!={count}: " + old[:80])
+    return s.replace(old, new)
+
+# ---- split HTML / script ----
+start = src.index("<script>\n    const defaultData")
+end = src.rindex("</script>")
+html_part, core, tail = src[:start], src[start+len("<script>"):end], src[end+len("</script>"):]
+
+# ---- Global text changes (both parts so i18n keys stay in sync) ----
+def generic(s):
+    s = s.replace("Vóxel &amp; Capa 3D Studio", "Mi Taller 3D").replace("Vóxel & Capa 3D Studio", "Mi Taller 3D")
+    s = s.replace("($ COP por kWh)", "(por kWh)").replace("($ COP/hora)", "(por hora)").replace("($ COP/und)", "(por und)")
+    s = s.replace("($ COP)", "").replace(" ($ COP", " (").replace("$ COP", "$")
+    s = s.replace(", COP)", ")").replace(" (COP)", "").replace("(COP per kWh)", "(per kWh)").replace("(COP/hour)", "(per hour)").replace("(COP/unit)", "(per unit)")
+    s = s.replace("Tus datos se guardan en este navegador. Descarga una copia cada semana con “Guardar Copia”.", "Tus datos se guardan en la nube con tu cuenta. Puedes descargar una copia cuando quieras con “Guardar Copia”.")
+    s = s.replace("Your data is stored in this browser. Download a backup every week with “Backup data”.", "Your data is saved in the cloud with your account. Download a copy anytime with “Backup data”.")
+    return s
+html_part = generic(html_part)
+
+# ---- CORE ----
+# 1) remove embedded real customer backup
+core = re.sub(r"const embeddedBackupData = \{.*?\};\n", "const embeddedBackupData = { orders: [] };\n", core, count=1, flags=re.S)
+# 2) cloud data loading
+i = core.index("    function loadStoredData() {")
+j = core.index("    let appData = loadStoredData();")
+core = core[:i] + """    function loadStoredData() {
+        // Versión en la nube: los datos llegan desde Supabase (cloud.js) antes de cargar este archivo.
+        return normalizeAppData(window.TRIDEX_INITIAL_DATA || defaultData);
+    }
+
+""" + core[j:]
+# 3) every localStorage write -> cloud save
+core = rep(core, 'localStorage.setItem("negocio3D_embeddedBackup_v11_loaded", "1");', "")
+core = re.sub(r'localStorage\.setItem\("negocio3D_data_col", JSON\.stringify\(appData\)\);?', "TridexCloud.save(appData);", core)
+core = core.replace("No se pudo guardar en localStorage:", "No se pudo guardar:")
+assert "localStorage" not in core
+# 4) default data generic, 1 printer
+core = rep(core, """            { id: 1, name: "Anycubic + Módulo ACE Gen2 (Multicolor)", watts: 200, cost: 2400000, lifespanHours: 4000 },
+            { id: 2, name: "Impresora FDM Estándar (Monocolor)", watts: 150, cost: 1300000, lifespanHours: 4000 }""",
+"""            { id: 1, name: "Mi impresora FDM", watts: 150, cost: 2400000, lifespanHours: 4000 }""")
+core = rep(core, 'currency: "$ ",\n', 'currency: "$ ",\n            currencyCode: "COP",\n', count=1)
+# 5) multi-currency money format
+core = rep(core, """        const moneyLocale = currentLanguage === "en" ? "en-US" : "es-CO";
+        return (appData.settings.currency || "$ ") + Math.round(amount || 0).toLocaleString(moneyLocale) + " COP";""",
+"""        const code = (appData.settings.currencyCode || "COP").toUpperCase();
+        const zero = ["COP", "CLP", "PYG", "ARS", "CRC"].includes(code);
+        const moneyLocale = currentLanguage === "en" ? "en-US" : (code === "COP" ? "es-CO" : "es-419");
+        let txt;
+        try {
+            txt = new Intl.NumberFormat(moneyLocale, { style: "currency", currency: code, currencyDisplay: "narrowSymbol", minimumFractionDigits: zero ? 0 : 2, maximumFractionDigits: zero ? 0 : 2 }).format(zero ? Math.round(amount || 0) : (amount || 0));
+        } catch (e) {
+            txt = "$ " + Math.round(amount || 0).toLocaleString(moneyLocale);
+        }
+        return txt + " " + code;""")
+# 6) settings: currency select
+core = rep(core, 'setVal("cfgCurrency", s.currency);', 'setVal("cfgCurrency", s.currencyCode || "COP");')
+core = rep(core, 's.currency = document.getElementById("cfgCurrency").value.trim() || "$ ";', 's.currencyCode = document.getElementById("cfgCurrency").value || "COP";')
+# 7) access: cloud login = owner; PIN only if configured
+core = rep(core, """        if (!appData.settings.ownerPinHash) setAccessGateMode("setup");
+        else setAccessGateMode("login");""",
+"""        // La cuenta en la nube ya está validada: sin PIN configurado se entra como propietario.
+        if (!appData.settings.ownerPinHash || !TridexCloud.limits().employees) enterApp("owner");
+        else setAccessGateMode("login");""")
+core = rep(core, """    function lockApp() {
+""", """    function lockApp() {
+        if (!appData.settings.ownerPinHash || !TridexCloud.limits().employees) {
+            if (TridexCloud.allow("employees")) showToast(currentLanguage === "en" ? "Set up the owner and employee PINs in Settings first." : "Primero crea los PIN de propietario y empleado en Configuración.");
+            return;
+        }
+""")
+# 8) plan gates
+core = rep(core, """    function saveQuoteAsOrder() {
+        calculateQuote();""", """    function saveQuoteAsOrder() {
+        if (editingOrderId === null && !TridexCloud.allow("orders")) return;
+        calculateQuote();""")
+core = rep(core, """    function addManualOrder() {
+        if (!requireOwner()) return;""", """    function addManualOrder() {
+        if (!requireOwner()) return;
+        if (!TridexCloud.allow("orders")) return;""")
+core = rep(core, """    async function saveAccessCredentials() {
+        if (!requireOwner()) return;""", """    async function saveAccessCredentials() {
+        if (!requireOwner()) return;
+        if (!TridexCloud.allow("employees")) return;""")
+core = rep(core, """    function handleCompanyLogoUpload(event) {
+        if (!requireOwner()) return;""", """    function handleCompanyLogoUpload(event) {
+        if (!requireOwner()) return;
+        if (!TridexCloud.allow("logo")) { if (event && event.target) event.target.value = ""; return; }""")
+core = rep(core, """    function printQuoteDoc(q, meta) {
+""", """    function printQuoteDoc(q, meta) {
+        if (!TridexCloud.allow("pdf")) return;
+""")
+core = rep(core, """    function addPrinter() {
+        if (!requireOwner()) return;""", """    function addPrinter() {
+        if (!requireOwner()) return;
+        if (!TridexCloud.allow("printers")) return;""")
+# 9) run init even though DOMContentLoaded already fired (script loaded after login)
+core = rep(core, '    window.addEventListener("DOMContentLoaded", () => {\n        setCoatingType',
+           '    (function (run) { if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", run); else run(); })(() => {\n        setCoatingType', count=1)
+core = generic(core)
+# rename brand in titles
+core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"PrintLedger | Quotes, Orders & Inventory"').replace('"Gestor de Negocio 3D | Cotizaciones e Inventario"', '"PrintLedger | Cotizaciones e Inventario"')
+
+# ---- HTML ----
+currencies = ["COP","USD","MXN","ARS","CLP","PEN","BRL","GTQ","CRC","DOP","UYU","BOB","PYG","HNL","NIO","PAB","EUR"]
+html_part = rep(html_part, '<label>Símbolo / Moneda</label>\n                        <input type="text" id="cfgCurrency" value="$ ">',
+    '<label>Moneda de tus precios</label>\n                        <select id="cfgCurrency" data-no-translate>' + "".join(f'<option value="{c}">{c}</option>' for c in currencies) + '</select>')
+core = core.replace('"Símbolo / Moneda": "Symbol / currency"', '"Moneda de tus precios": "Currency for your prices"')
+if '"Moneda de tus precios"' not in core:
+    core = rep(core, '"Nombre de tu Empresa 3D":', '"Moneda de tus precios": "Currency for your prices", "Nombre de tu Empresa 3D":')
+html_part = rep(html_part, "<title>Gestor de Negocio 3D · v15</title>", "<title>PrintLedger · Gestor de impresión 3D</title>")
+# privacy note about local PIN is no longer accurate
+html_part = re.sub(r'<div class="access-security-note">.*?</div>', '<div class="access-security-note">El modo empleado usa PIN en este dispositivo. Tus datos están protegidos por tu cuenta en la nube.</div>', html_part, count=1, flags=re.S)
+html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=1">\n</head>', count=1)
+
+scripts = """<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js?v=1"></script>
+<script src="cloud.js?v=1"></script>
+"""
+# hide app until cloud boot finishes (app-core shows it)
+open(OUT + "app.html", "w", encoding="utf-8").write(html_part + scripts + tail.lstrip())
+open(OUT + "app-core.js", "w", encoding="utf-8").write("/* PrintLedger · gestor (generado desde v15) */\n" + core)
+print("ok", len(html_part), len(core))

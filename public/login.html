@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PrintLedger · Iniciar sesión</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}
+  body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;color:#f8fafc;
+       background:radial-gradient(900px 500px at 15% -10%,rgba(59,130,246,.28),transparent),radial-gradient(700px 500px at 110% 110%,rgba(139,92,246,.22),transparent),#0b1222}
+  .card{width:100%;max-width:410px;background:#1e293b;border:1px solid #334155;border-radius:20px;padding:30px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .brand b{font-size:1.35rem;letter-spacing:.02em}
+  .brand span{font-size:1.6rem}
+  .sub{color:#94a3b8;font-size:.9rem;margin-bottom:20px;line-height:1.45}
+  .tabs{display:flex;background:#0f172a;border:1px solid #334155;border-radius:12px;padding:4px;margin-bottom:18px}
+  .tabs button{flex:1;background:none;border:0;color:#94a3b8;padding:9px;border-radius:9px;cursor:pointer;font-size:.9rem;font-weight:600}
+  .tabs button.on{background:#3b82f6;color:#fff}
+  label{display:block;font-size:.82rem;color:#cbd5e1;margin:12px 0 6px}
+  input{width:100%;padding:12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:.95rem}
+  input:focus{outline:2px solid rgba(59,130,246,.5);border-color:#3b82f6}
+  .btn{width:100%;margin-top:18px;padding:12px;border:0;border-radius:10px;font-weight:700;font-size:.95rem;cursor:pointer;background:#3b82f6;color:#fff}
+  .btn:hover{background:#2563eb}.btn:disabled{opacity:.6;cursor:wait}
+  .btn.ghost{background:#0f172a;border:1px solid #334155;color:#e2e8f0;margin-top:10px}
+  .link{background:none;border:0;color:#93c5fd;cursor:pointer;font-size:.85rem;margin-top:12px}
+  .msg{margin-top:14px;font-size:.88rem;padding:10px 12px;border-radius:10px;display:none;line-height:1.4}
+  .msg.err{display:block;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.4);color:#fecaca}
+  .msg.ok{display:block;background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.4);color:#a7f3d0}
+  .perks{margin-top:18px;border-top:1px solid #334155;padding-top:14px;color:#94a3b8;font-size:.82rem;line-height:1.7}
+  .top{position:fixed;top:14px;right:16px}
+  .top select{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:6px 8px}
+  .legal{font-size:.75rem;color:#64748b;margin-top:14px;text-align:center}
+  .legal a{color:#94a3b8}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="top"><select id="lang" aria-label="Idioma / Language"><option value="es">Español</option><option value="en">English</option></select></div>
+<div class="card">
+  <div class="brand"><span>🧊</span><b id="appName">PrintLedger</b></div>
+  <p class="sub" data-i="sub"></p>
+
+  <div class="tabs" id="tabs">
+    <button type="button" data-mode="login" data-i="tLogin"></button>
+    <button type="button" data-mode="signup" data-i="tSignup"></button>
+  </div>
+
+  <form id="form" novalidate>
+    <div id="emailBox">
+      <label for="email" data-i="email"></label>
+      <input id="email" type="email" autocomplete="email" required>
+    </div>
+    <div id="passBox">
+      <label for="password" data-i="password"></label>
+      <input id="password" type="password" autocomplete="current-password" minlength="8" required>
+    </div>
+    <button class="btn" id="submit" type="submit"></button>
+  </form>
+  <button class="btn ghost hidden" id="google" type="button" data-i="google"></button>
+  <button class="link" id="forgot" type="button" data-i="forgot"></button>
+  <div class="msg" id="msg"></div>
+
+  <div class="perks" data-i="perks"></div>
+  <p class="legal"><span data-i="legal"></span> <a id="terms" href="terminos.html" target="_blank" data-i="terms"></a> · <a id="privacy" href="privacidad.html" target="_blank" data-i="privacy"></a></p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js?v=1"></script>
+<script>
+(function () {
+  const CFG = window.TRIDEX_CONFIG || {};
+  const T = {
+    es: { sub: "El gestor para talleres de impresión 3D en filamento y resina: cotiza, controla tu inventario y tus ganancias.", tLogin: "Iniciar sesión", tSignup: "Crear cuenta",
+      email: "Correo electrónico", password: "Contraseña (mínimo 8 caracteres)", newPass: "Nueva contraseña", doLogin: "Entrar", doSignup: "Crear cuenta gratis", doForgot: "Enviar enlace", doReset: "Guardar contraseña",
+      forgot: "¿Olvidaste tu contraseña?", back: "← Volver a iniciar sesión", google: "Continuar con Google",
+      perks: "✓ 14 días del plan Pro gratis, sin tarjeta<br>✓ Tus datos guardados en la nube y en cualquier dispositivo<br>✓ Español e inglés, con la moneda de tu país",
+      legal: "Al crear una cuenta aceptas los", terms: "Términos", privacy: "Privacidad",
+      badEmail: "Escribe un correo válido.", shortPass: "La contraseña debe tener al menos 8 caracteres.",
+      checkEmail: "Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.", resetSent: "Si el correo existe, te enviamos un enlace para cambiar la contraseña.", resetDone: "Contraseña actualizada. Entrando…",
+      setup: "Falta configurar config.js con los datos de Supabase (ver GUIA.md).", invalid: "Correo o contraseña incorrectos.", notConfirmed: "Confirma tu correo antes de entrar (revisa también spam).", exists: "Ya existe una cuenta con ese correo. Inicia sesión." },
+    en: { sub: "The manager for filament and resin 3D printing shops: quote, track inventory and profits.", tLogin: "Sign in", tSignup: "Create account",
+      email: "Email", password: "Password (at least 8 characters)", newPass: "New password", doLogin: "Sign in", doSignup: "Create free account", doForgot: "Send link", doReset: "Save password",
+      forgot: "Forgot your password?", back: "← Back to sign in", google: "Continue with Google",
+      perks: "✓ 14-day Pro trial, no card required<br>✓ Your data in the cloud, on any device<br>✓ English and Spanish, in your local currency",
+      legal: "By creating an account you accept the", terms: "Terms", privacy: "Privacy",
+      badEmail: "Enter a valid email.", shortPass: "Password must be at least 8 characters.",
+      checkEmail: "We sent you an email to confirm your account. Open it and sign in again.", resetSent: "If that email exists, we sent you a link to reset your password.", resetDone: "Password updated. Signing in…",
+      setup: "config.js is missing your Supabase details (see GUIA.md).", invalid: "Wrong email or password.", notConfirmed: "Please confirm your email first (check spam too).", exists: "An account with that email already exists. Sign in." }
+  };
+  let L = localStorage.getItem("tridex_lang") || ((navigator.language || "es").toLowerCase().startsWith("en") ? "en" : "es");
+  let mode = new URLSearchParams(location.search).get("mode") === "signup" ? "signup" : "login";
+  const $ = (id) => document.getElementById(id);
+  const tr = (k) => T[L][k];
+
+  function paint() {
+    document.documentElement.lang = L;
+    $("lang").value = L;
+    document.querySelectorAll("[data-i]").forEach((el) => { el.innerHTML = tr(el.dataset.i); });
+    document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+    $("tabs").classList.toggle("hidden", mode === "forgot" || mode === "reset");
+    $("emailBox").classList.toggle("hidden", mode === "reset");
+    $("passBox").classList.toggle("hidden", mode === "forgot");
+    $("password").autocomplete = mode === "login" ? "current-password" : "new-password";
+    if (mode === "reset") $("passBox").querySelector("label").textContent = tr("newPass");
+    $("submit").textContent = tr({ login: "doLogin", signup: "doSignup", forgot: "doForgot", reset: "doReset" }[mode]);
+    $("forgot").textContent = mode === "login" ? tr("forgot") : (mode === "signup" ? "" : tr("back"));
+    $("forgot").classList.toggle("hidden", mode === "signup" || mode === "reset");
+    $("google").classList.toggle("hidden", !CFG.enableGoogle || mode === "forgot" || mode === "reset");
+    if (CFG.appName) { $("appName").textContent = CFG.appName; document.title = CFG.appName + " · " + tr("tLogin"); }
+    if (CFG.termsUrl) $("terms").href = CFG.termsUrl;
+    if (CFG.privacyUrl) $("privacy").href = CFG.privacyUrl;
+  }
+  function say(text, ok) { const m = $("msg"); m.className = "msg " + (ok ? "ok" : "err"); m.textContent = text; }
+  function clear() { $("msg").className = "msg"; }
+
+  $("lang").onchange = (e) => { L = e.target.value; localStorage.setItem("tridex_lang", L); paint(); };
+  document.querySelectorAll("#tabs button").forEach((b) => b.onclick = () => { mode = b.dataset.mode; clear(); paint(); });
+  $("forgot").onclick = () => { mode = mode === "login" ? "forgot" : "login"; clear(); paint(); };
+  paint();
+
+  if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("TU-PROYECTO") || !window.supabase) { say(tr("setup")); $("submit").disabled = true; return; }
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  const appUrl = new URL("app.html", location.href).toString();
+
+  sb.auth.onAuthStateChange((event) => {
+    if (event === "PASSWORD_RECOVERY") { mode = "reset"; clear(); paint(); }
+  });
+  sb.auth.getSession().then(({ data }) => {
+    const isRecovery = location.hash.includes("type=recovery");
+    if (data.session && !isRecovery && mode !== "reset") location.replace("app.html");
+  });
+
+  $("google").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: appUrl } });
+
+  $("form").onsubmit = async (e) => {
+    e.preventDefault(); clear();
+    const email = $("email").value.trim(), password = $("password").value;
+    if (mode !== "reset" && !/^\S+@\S+\.\S+$/.test(email)) return say(tr("badEmail"));
+    if (mode !== "forgot" && password.length < 8) return say(tr("shortPass"));
+    $("submit").disabled = true;
+    try {
+      if (mode === "login") {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) return say(/confirm/i.test(error.message) ? tr("notConfirmed") : tr("invalid"));
+        location.replace("app.html");
+      } else if (mode === "signup") {
+        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: appUrl } });
+        if (error) return say(/registered|exists/i.test(error.message) ? tr("exists") : error.message);
+        if (data.session) location.replace("app.html");
+        else say(tr("checkEmail"), true);
+      } else if (mode === "forgot") {
+        await sb.auth.resetPasswordForEmail(email, { redirectTo: new URL("login.html", location.href).toString() });
+        say(tr("resetSent"), true);
+      } else if (mode === "reset") {
+        const { error } = await sb.auth.updateUser({ password });
+        if (error) return say(error.message);
+        say(tr("resetDone"), true);
+        setTimeout(() => location.replace("app.html"), 900);
+      }
+    } finally { $("submit").disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>

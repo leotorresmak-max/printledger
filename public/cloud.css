@@ -1,0 +1,43 @@
+/* PrintLedger · estilos de la capa de cuenta y planes */
+#tridexBoot{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 20% -10%,rgba(59,130,246,.25),transparent),#0b1222;padding:20px}
+.tdx-boot-card{width:100%;max-width:420px;background:#1e293b;border:1px solid #334155;border-radius:18px;padding:28px;color:#f8fafc;box-shadow:0 30px 80px rgba(0,0,0,.45);text-align:left}
+.tdx-boot-card h2{font-size:1.35rem;margin:6px 0 8px}
+.tdx-boot-card p{color:#94a3b8;font-size:.92rem;line-height:1.5}
+.tdx-boot-card label{display:block;font-size:.82rem;color:#cbd5e1;margin:14px 0 6px}
+.tdx-boot-card input,.tdx-boot-card select{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:.95rem}
+.tdx-logo{font-size:2rem}
+.tdx-spinner{width:38px;height:38px;border:3px solid #334155;border-top-color:#3b82f6;border-radius:50%;animation:tdxspin .8s linear infinite;margin:6px auto 14px}
+.tdx-boot-card:has(.tdx-spinner){text-align:center}
+@keyframes tdxspin{to{transform:rotate(360deg)}}
+.tdx-sync{font-size:.75rem;padding:4px 9px;border-radius:999px;border:1px solid #334155;color:#94a3b8;white-space:nowrap}
+.tdx-sync.saving{color:#fbbf24;border-color:rgba(245,158,11,.4)}
+.tdx-sync.error{color:#f87171;border-color:rgba(239,68,68,.5)}
+.tdx-plan-btn{background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff;border:0;font-weight:600}
+.tdx-modal{position:fixed;inset:0;z-index:9000;background:rgba(2,6,23,.72);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+.tdx-modal-card{position:relative;width:100%;max-width:920px;background:#1e293b;border:1px solid #334155;border-radius:18px;padding:26px;color:#f8fafc}
+.tdx-modal-card h3{font-size:1.25rem;margin-bottom:14px}
+.tdx-x{position:absolute;right:14px;top:12px;background:none;border:0;color:#94a3b8;font-size:1.2rem;cursor:pointer}
+.tdx-upsell{background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.45);color:#ddd6fe;padding:12px 14px;border-radius:12px;margin:0 30px 16px 0;font-size:.92rem}
+.tdx-acc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:18px}
+.tdx-acc-grid div{background:#0f172a;border:1px solid #334155;border-radius:12px;padding:10px 12px}
+.tdx-acc-grid span{display:block;font-size:.72rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.04em}
+.tdx-acc-grid strong{font-size:.95rem;word-break:break-all}
+.tdx-period{display:inline-flex;background:#0f172a;border:1px solid #334155;border-radius:999px;padding:3px;margin-bottom:14px}
+.tdx-period button{background:none;border:0;color:#94a3b8;padding:7px 14px;border-radius:999px;cursor:pointer;font-size:.85rem}
+.tdx-period button.on{background:#3b82f6;color:#fff}
+.tdx-plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.tdx-plan{background:#0f172a;border:1px solid #334155;border-radius:14px;padding:18px;display:flex;flex-direction:column}
+.tdx-plan.hl{border-color:#8b5cf6;box-shadow:0 0 0 1px #8b5cf6,0 12px 40px rgba(139,92,246,.25)}
+.tdx-plan-name{font-weight:700;color:#c4b5fd;text-transform:uppercase;font-size:.8rem;letter-spacing:.08em}
+.tdx-plan-price{font-size:1.9rem;font-weight:800;margin:6px 0 10px}
+.tdx-plan-price small{font-size:.85rem;color:#94a3b8;font-weight:500}
+.tdx-plan ul{list-style:none;margin:0 0 16px;padding:0;flex:1}
+.tdx-plan li{font-size:.88rem;color:#cbd5e1;padding:5px 0 5px 22px;position:relative}
+.tdx-plan li:before{content:"✓";position:absolute;left:0;color:#10b981;font-weight:700}
+.tdx-plan-cta{display:block;text-align:center;text-decoration:none}
+.tdx-plan-cta.muted{color:#94a3b8;font-size:.85rem;padding:9px;border:1px dashed #334155;border-radius:10px}
+.tdx-note{font-size:.8rem;color:#94a3b8;margin-top:12px}
+.tdx-acc-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.tdx-acc-actions a{text-decoration:none}
+.tdx-legal{font-size:.75rem;color:#64748b;margin-top:14px}
+.tdx-legal a{color:#94a3b8}
