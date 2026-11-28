@@ -1085,6 +1085,9 @@
         if (node.nodeValue !== next) node.nodeValue = next;
     }
 
+    // Guarda los textos de ayuda originales (español) antes de cualquier traducción.
+    document.querySelectorAll("[placeholder]").forEach(el => { const v = el.getAttribute("placeholder"); if (v && v !== "null" && !el.dataset.phEs) el.dataset.phEs = v; });
+
     function translateElementAttributes(el) {
         if (!el || el.nodeType !== 1 || el.closest("[data-no-translate]")) return;
         ["placeholder", "title", "aria-label"].forEach(attr => {
@@ -1092,7 +1095,9 @@
             if (!el.__i18nAttrs) el.__i18nAttrs = {};
             const current = el.getAttribute(attr);
             const state = el.__i18nAttrs[attr] || { original: current, last: undefined };
-            if (state.last !== undefined && current !== state.last) state.original = current;
+            if (state.last !== undefined && current !== state.last && current && current !== "null") state.original = current;
+            if (attr === "placeholder" && el.dataset && el.dataset.phEs) state.original = el.dataset.phEs;
+            if (!state.original || state.original === "null") state.original = (el.dataset && el.dataset.phEs) || "";
             let next = state.original;
             if (currentLanguage === "en") next = I18N_ES_EN[state.original] || state.original;
             state.last = next;
@@ -3060,6 +3065,7 @@
         const s = appData.settings;
         s.businessName = document.getElementById("cfgBusinessName").value.trim() || "Mi Estudio 3D";
         s.currencyCode = document.getElementById("cfgCurrency").value || "COP";
+        // (la moneda también se guarda sola al cambiarla, ver onchange en cfgCurrency)
         s.kwhCost = numVal("cfgKwhCost", 950) || 950;
         s.designRate = numVal("cfgDesignRate", 25000);
         s.laborRate = numVal("cfgLaborRate", 15000);

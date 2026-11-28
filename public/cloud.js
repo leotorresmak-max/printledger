@@ -29,14 +29,14 @@
 
   // ---------------- Monedas ----------------
   // Valores iniciales aproximados por país (el usuario los ajusta en Configuración).
-  const USD_RATE = { USD: 1, COP: 4000, MXN: 18, ARS: 1000, CLP: 950, PEN: 3.7, EUR: 0.92, BRL: 5.5, GTQ: 7.7, UYU: 40, DOP: 60, CRC: 510, BOB: 6.9, PYG: 7800, HNL: 25, NIO: 37, PAB: 1 };
+  const USD_RATE = { USD: 1, COP: 4000, MXN: 18, ARS: 1000, CLP: 950, PEN: 3.7, EUR: 0.92, BRL: 5.5, VES: 200, GTQ: 7.7, UYU: 40, DOP: 60, CRC: 510, BOB: 6.9, PYG: 7800, HNL: 25, NIO: 37, PAB: 1 };
   const ZERO_DECIMALS = ["COP", "CLP", "PYG", "ARS", "CRC"];
   function guessCurrency() {
     const loc = (navigator.language || "").toUpperCase();
-    const map = { CO: "COP", MX: "MXN", AR: "ARS", CL: "CLP", PE: "PEN", ES: "EUR", BR: "BRL", GT: "GTQ", UY: "UYU", DO: "DOP", CR: "CRC", BO: "BOB", PY: "PYG", HN: "HNL", NI: "NIO", PA: "PAB", US: "USD", EC: "USD", SV: "USD" };
+    const map = { CO: "COP", MX: "MXN", AR: "ARS", CL: "CLP", PE: "PEN", ES: "EUR", BR: "BRL", GT: "GTQ", UY: "UYU", DO: "DOP", CR: "CRC", BO: "BOB", VE: "VES", PY: "PYG", HN: "HNL", NI: "NIO", PA: "PAB", US: "USD", EC: "USD", SV: "USD" };
     const TZ = { Bogota: "COP", Mexico_City: "MXN", Monterrey: "MXN", Cancun: "MXN", Tijuana: "MXN", Merida: "MXN", Chihuahua: "MXN", Hermosillo: "MXN", Mazatlan: "MXN",
       Buenos_Aires: "ARS", Cordoba: "ARS", Mendoza: "ARS", Santiago: "CLP", Lima: "PEN", Sao_Paulo: "BRL", Fortaleza: "BRL", Recife: "BRL", Manaus: "BRL", Bahia: "BRL",
-      Guatemala: "GTQ", Montevideo: "UYU", Santo_Domingo: "DOP", Costa_Rica: "CRC", La_Paz: "BOB", Asuncion: "PYG", Tegucigalpa: "HNL", Managua: "NIO", Panama: "PAB",
+      Guatemala: "GTQ", Montevideo: "UYU", Santo_Domingo: "DOP", Costa_Rica: "CRC", La_Paz: "BOB", Asuncion: "PYG", Caracas: "VES", Tegucigalpa: "HNL", Managua: "NIO", Panama: "PAB",
       Guayaquil: "USD", El_Salvador: "USD", Puerto_Rico: "USD", Madrid: "EUR" };
     try {
       const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").split("/").pop();
@@ -409,7 +409,7 @@
   // ---------------- Primer ingreso ----------------
   function onboarding() {
     return new Promise((resolve) => {
-      const currencies = ["USD", "COP", "MXN", "ARS", "CLP", "PEN", "BRL", "GTQ", "CRC", "DOP", "UYU", "BOB", "PYG", "HNL", "NIO", "PAB", "EUR"];
+      const currencies = ["USD", "COP", "MXN", "ARS", "CLP", "PEN", "BRL", "VES", "GTQ", "CRC", "DOP", "UYU", "BOB", "PYG", "HNL", "NIO", "PAB", "EUR"];
       const guess = guessCurrency();
       showBootScreen(`
         <div class="tdx-logo">🧊</div>

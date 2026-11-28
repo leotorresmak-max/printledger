@@ -114,17 +114,37 @@ core = rep(core, 'salesSub.textContent = `${cur.length} pedidos entregados este 
 core = rep(core, '`Margen ${Math.round((profit / sales) * 100)}% sobre ventas` : "Sin ventas entregadas este mes"', '(' + _L + ' ? `${Math.round((profit / sales) * 100)}% margin on sales` : `Margen ${Math.round((profit / sales) * 100)}% sobre ventas`) : (' + _L + ' ? "No delivered sales this month" : "Sin ventas entregadas este mes")')
 core = rep(core, 'setText("dashActiveSub", `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);', 'setText("dashActiveSub", ' + _L + ' ? `${printing} printing · ${active.filter(o => st(o) === "listo").length} ready for pickup` : `${printing} imprimiendo · ${active.filter(o => st(o) === "listo").length} listos para entregar`);')
 core = rep(core, 'setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} en cotizaciones sin confirmar`);', 'setText("dashPendingSub", `${formatMoney(sum(active.filter(o => st(o) === "cotizado"), "totalPrice"))} ` + (' + _L + ' ? "in unconfirmed quotes" : "en cotizaciones sin confirmar"));')
+
+# 11) placeholders never become "null"; keep the original Spanish text from the HTML
+core = rep(core, """            const current = el.getAttribute(attr);
+            const state = el.__i18nAttrs[attr] || { original: current, last: undefined };
+            if (state.last !== undefined && current !== state.last) state.original = current;
+            let next = state.original;""", """            const current = el.getAttribute(attr);
+            const state = el.__i18nAttrs[attr] || { original: current, last: undefined };
+            if (state.last !== undefined && current !== state.last && current && current !== "null") state.original = current;
+            if (attr === "placeholder" && el.dataset && el.dataset.phEs) state.original = el.dataset.phEs;
+            if (!state.original || state.original === "null") state.original = (el.dataset && el.dataset.phEs) || "";
+            let next = state.original;""")
+core = rep(core, "    function translateElementAttributes(el) {", """    // Guarda los textos de ayuda originales (español) antes de cualquier traducción.
+    document.querySelectorAll("[placeholder]").forEach(el => { const v = el.getAttribute("placeholder"); if (v && v !== "null" && !el.dataset.phEs) el.dataset.phEs = v; });
+
+    function translateElementAttributes(el) {""")
+# 12) currency change saves immediately
+core = rep(core, """        s.currencyCode = document.getElementById("cfgCurrency").value || "COP";""", """        s.currencyCode = document.getElementById("cfgCurrency").value || "COP";
+        // (la moneda también se guarda sola al cambiarla, ver onchange en cfgCurrency)""")
 core = generic(core)
 # rename brand in titles
 core = core.replace('"3D Workshop Manager | Quotes, Orders & Inventory"', '"PrintLedger | Quotes, Orders & Inventory"').replace('"Gestor de Negocio 3D | Cotizaciones e Inventario"', '"PrintLedger | Cotizaciones e Inventario"')
 
 # ---- HTML ----
-currencies = ["COP","USD","MXN","ARS","CLP","PEN","BRL","GTQ","CRC","DOP","UYU","BOB","PYG","HNL","NIO","PAB","EUR"]
+currencies = ["COP","USD","MXN","ARS","CLP","PEN","BRL","VES","GTQ","CRC","DOP","UYU","BOB","PYG","HNL","NIO","PAB","EUR"]
 html_part = rep(html_part, '<label>Símbolo / Moneda</label>\n                        <input type="text" id="cfgCurrency" value="$ ">',
-    '<label>Moneda de tus precios</label>\n                        <select id="cfgCurrency" data-no-translate>' + "".join(f'<option value="{c}">{c}</option>' for c in currencies) + '</select>')
+    '<label>Moneda de tus precios</label>\n                        <select id="cfgCurrency" data-no-translate onchange="appData.settings.currencyCode=this.value; saveData(); showToast(currentLanguage===\'en\' ? \'Currency updated\' : \'Moneda actualizada\');">' + "".join(f'<option value="{c}">{c}</option>' for c in currencies) + '</select>')
 core = core.replace('"Símbolo / Moneda": "Symbol / currency"', '"Moneda de tus precios": "Currency for your prices"')
 if '"Moneda de tus precios"' not in core:
     core = rep(core, '"Nombre de tu Empresa 3D":', '"Moneda de tus precios": "Currency for your prices", "Nombre de tu Empresa 3D":')
+html_part = rep(html_part, '<html lang="es">', '<html lang="es" translate="no">')
+html_part = rep(html_part, "<head>", '<head>\n    <meta name="google" content="notranslate">', count=1)
 html_part = rep(html_part, "<title>Gestor de Negocio 3D · v15</title>", "<title>PrintLedger · Gestor de impresión 3D</title>")
 # privacy note about local PIN is no longer accurate
 html_part = re.sub(r'<div class="access-security-note">.*?</div>', '<div class="access-security-note">El modo empleado usa PIN en este dispositivo. Tus datos están protegidos por tu cuenta en la nube.</div>', html_part, count=1, flags=re.S)
