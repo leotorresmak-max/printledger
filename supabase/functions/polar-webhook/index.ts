@@ -5,6 +5,9 @@
 // POLAR_PRO_MONTHLY, POLAR_PRO_YEARLY, POLAR_TALLER_MONTHLY, POLAR_TALLER_YEARLY.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Acepta el nombre del secret en mayúsculas o minúsculas.
+const env = (n: string) => Deno.env.get(n) || Deno.env.get(n.toLowerCase());
+
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const ids = (...names: string[]) => names.map((n) => Deno.env.get(n)).filter(Boolean) as string[];
 const PRO = ids("POLAR_PRO_MONTHLY", "POLAR_PRO_YEARLY");
@@ -16,7 +19,7 @@ function unb64(s: string) { return Uint8Array.from(atob(s), (c) => c.charCodeAt(
 // Standard Webhooks: firma = base64(HMAC-SHA256("id.timestamp.body")). Polar usa como clave el texto
 // del secreto (secretos antiguos) o el secreto en base64 (secretos nuevos): se prueban ambas.
 async function verify(raw: string, h: Headers) {
-  const secret = Deno.env.get("POLAR_WEBHOOK_SECRET") || "";
+  const secret = env("POLAR_WEBHOOK_SECRET") || "";
   const id = h.get("webhook-id"), ts = h.get("webhook-timestamp"), sig = h.get("webhook-signature");
   if (!secret || !id || !ts || !sig) return false;
   if (Math.abs(Date.now() / 1000 - Number(ts)) > 300) return false;

@@ -8,6 +8,9 @@
 //   APP_URL               -> https://printledger-gilt.vercel.app (o tu dominio)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+// Acepta el nombre del secret en mayúsculas o minúsculas.
+const env = (n: string) => Deno.env.get(n) || Deno.env.get(n.toLowerCase());
+
 const API = Deno.env.get("POLAR_SERVER") === "production" ? "https://api.polar.sh" : "https://sandbox-api.polar.sh";
 const APP_URL = (Deno.env.get("APP_URL") || "https://printledger-gilt.vercel.app").replace(/\/$/, "");
 const CORS = {
@@ -28,7 +31,7 @@ const PRODUCTS: Record<string, string | undefined> = {
 async function polar(path: string, body: unknown) {
   const res = await fetch(API + path, {
     method: "POST",
-    headers: { Authorization: `Bearer ${Deno.env.get("POLAR_ACCESS_TOKEN")}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${env("POLAR_ACCESS_TOKEN")}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -39,7 +42,7 @@ async function polar(path: string, body: unknown) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
-  if (!Deno.env.get("POLAR_ACCESS_TOKEN")) return json({ error: "not_configured" }, 503);
+  if (!env("POLAR_ACCESS_TOKEN")) return json({ error: "not_configured" }, 503);
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");

@@ -12,7 +12,7 @@ window.TRIDEX_CONFIG = {
 
   // Pagos: "polar" usa las funciones billing + polar-webhook de Supabase (ver GUIA.md).
   // Mientras no esté activado, los botones de pago muestran "Pago aún no configurado".
-  payments: "",
+  payments: "polar",
 
   // (Antiguo) enlaces de Lemon Squeezy; Lemon Squeezy dejó de aceptar tiendas nuevas en nov. 2026.
   checkout: {
