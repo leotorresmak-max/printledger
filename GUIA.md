@@ -63,7 +63,7 @@ Pega ahí `supabaseUrl` y `supabaseAnonKey`. La anon key es pública por diseño
 ## Paso 4 · Funciones y claves en Supabase
 
 1. Despliega dos funciones (Edge Functions → Deploy a new function → Via editor):
-   - `billing` con `supabase/functions/billing/index.ts` (**Enforce JWT verification: activado**)
+   - `billing` con `supabase/functions/billing/index.ts` (**Verify JWT: desactivado**; la función valida la sesión)
    - `polar-webhook` con `supabase/functions/polar-webhook/index.ts` (**Enforce JWT verification: desactivado**)
 2. **Edge Functions → Secrets**:
    - `POLAR_ACCESS_TOKEN` = el token del paso 3.4

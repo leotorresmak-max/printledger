@@ -1,5 +1,5 @@
 // Supabase Edge Function "billing": abre el pago de Polar o el portal del cliente.
-// La llama la app con la sesión del usuario (Enforce JWT verification: ACTIVADO).
+// La llama la app con la sesión del usuario; la función valida esa sesión (Verify JWT: DESACTIVADO).
 //
 // Secrets (Supabase > Edge Functions > Secrets), los mismos que usa polar-webhook:
 //   POLAR_ACCESS_TOKEN    -> token de Polar (Settings > Developers > New token). Lo pegas tú.
