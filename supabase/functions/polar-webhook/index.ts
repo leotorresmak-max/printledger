@@ -6,7 +6,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Acepta el nombre del secret en mayúsculas o minúsculas.
-const env = (n: string) => Deno.env.get(n) || Deno.env.get(n.toLowerCase());
+const env = (n: string) => (Deno.env.get(n) || Deno.env.get(n.toLowerCase()) || "").trim();
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const ids = (...names: string[]) => names.map((n) => Deno.env.get(n)).filter(Boolean) as string[];

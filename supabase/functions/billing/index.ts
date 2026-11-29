@@ -9,7 +9,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Acepta el nombre del secret en mayúsculas o minúsculas.
-const env = (n: string) => Deno.env.get(n) || Deno.env.get(n.toLowerCase());
+const env = (n: string) => (Deno.env.get(n) || Deno.env.get(n.toLowerCase()) || "").trim();
 
 const API = Deno.env.get("POLAR_SERVER") === "production" ? "https://api.polar.sh" : "https://sandbox-api.polar.sh";
 const APP_URL = (Deno.env.get("APP_URL") || "https://printledger-gilt.vercel.app").replace(/\/$/, "");
