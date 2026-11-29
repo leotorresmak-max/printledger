@@ -122,6 +122,10 @@ create policy "datos propios (editar)" on public.app_data
 grant usage on schema public to authenticated;
 grant select, insert, update on public.app_data to authenticated;
 grant select on public.profiles to authenticated;
+-- Webhooks de pago (Edge Functions con service_role) actualizan el plan.
+grant usage on schema public to service_role;
+grant select, insert, update on public.profiles to service_role;
+grant select, insert, update on public.app_data to service_role;
 revoke all on public.app_data from anon;
 revoke all on public.profiles from anon;
 
