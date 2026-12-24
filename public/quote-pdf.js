@@ -127,33 +127,50 @@
       y = end + 6;
     }
 
-    // ---- Tabla ----
-    const cells = $$("tbody tr:first-child td");
+    // ---- Tabla (una fila por modelo) ----
     const heads = $$("thead th").map((h) => text(h).toUpperCase());
-    const values = cells.slice(1).map(text);
+    const rows = $$("tbody tr").map((tr) => {
+      const cells = Array.from(tr.querySelectorAll("td"));
+      const d = cells[0];
+      return {
+        title: text(d && d.querySelector("strong")),
+        items: d ? Array.from(d.querySelectorAll("li")).map(text) : [],
+        values: cells.slice(1).map(text)
+      };
+    });
     // Las columnas de números toman el ancho que necesitan; la descripción usa el resto.
-    const widths = values.map((v, i) => {
-      style(9.5, "#1b1b1b"); const a = doc.getTextWidth(v);
-      style(8, "#ffffff", true); return Math.max(a, doc.getTextWidth(heads[i + 1] || "")) + 6;
+    const widths = heads.slice(1).map((h, i) => {
+      style(9.5, "#1b1b1b"); const a = Math.max(0, ...rows.map((r) => doc.getTextWidth(r.values[i] || "")));
+      style(8, "#ffffff", true); return Math.max(a, doc.getTextWidth(h)) + 6;
     });
     const rights = []; widths.reduceRight((x, w, i) => { rights[i] = x; return x - w; }, R);
     const descW = R - M - widths.reduce((a, b) => a + b, 0);
+    const tableHead = () => {
+      doc.setFillColor("#2a2f30"); doc.rect(M, y, R - M, 8, "F");
+      style(8, "#ffffff", true);
+      doc.text(heads[0] || "", M + 3, y + 4, { baseline: "middle" });
+      widths.forEach((_, i) => doc.text(heads[i + 1], rights[i] - 3, y + 4, { align: "right", baseline: "middle" }));
+      y += 11;
+    };
     room(30);
-    doc.setFillColor("#2a2f30"); doc.rect(M, y, R - M, 8, "F");
-    style(8, "#ffffff", true);
-    doc.text(heads[0] || "", M + 3, y + 4, { baseline: "middle" });
-    values.forEach((_, i) => doc.text(heads[i + 1] || "", rights[i] - 3, y + 4, { align: "right", baseline: "middle" }));
-    y += 11;
-    style(9.5, "#1b1b1b");
-    values.forEach((v, i) => doc.text(v, rights[i] - 3, y, { align: "right", baseline: "top" }));
-    if (cells[0]) {
-      paragraph(text(cells[0].querySelector("strong")), M + 3, descW - 6, 10.5, "#1b1b1b", true);
+    tableHead();
+    rows.forEach((r) => {
+      // Una fila que cabe en una página no se parte: pasa completa a la siguiente.
+      style(10.5, "#1b1b1b", true);
+      let need = wrap(r.title, descW - 6).length * 10.5 * LINE + 4;
+      style(9, "#555555");
+      r.items.forEach((li) => { need += wrap("• " + li, descW - 8).length * 9 * LINE; });
+      if (y + Math.min(need, BOTTOM - M - 11) > BOTTOM) { doc.addPage(); y = M; tableHead(); }
+      style(9.5, "#1b1b1b");
+      r.values.forEach((v, i) => doc.text(v, rights[i] - 3, y, { align: "right", baseline: "top" }));
+      paragraph(r.title, M + 3, descW - 6, 10.5, "#1b1b1b", true);
       y += 1;
-      cells[0].querySelectorAll("li").forEach((li) => paragraph("• " + text(li), M + 5, descW - 8, 9, "#555555"));
-    }
-    y += 3;
-    doc.setDrawColor("#e5e0d6"); doc.setLineWidth(0.3); doc.line(M, y, R, y);
-    y += 4;
+      r.items.forEach((li) => paragraph("• " + li, M + 5, descW - 8, 9, "#555555"));
+      y += 2;
+      doc.setDrawColor("#e5e0d6"); doc.setLineWidth(0.3); doc.line(M, y, R, y);
+      y += 3;
+    });
+    y += 1;
 
     // ---- Totales ----
     const TW = 84, tx = R - TW;
