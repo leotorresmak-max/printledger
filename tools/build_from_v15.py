@@ -166,9 +166,50 @@ html_part = rep(html_part, "<title>Gestor de Negocio 3D · v15</title>", "<title
 html_part = re.sub(r'<div class="access-security-note">.*?</div>', '<div class="access-security-note">El modo empleado usa PIN en este dispositivo. Tus datos están protegidos por tu cuenta en la nube.</div>', html_part, count=1, flags=re.S)
 html_part = rep(html_part, "</head>", '    <link rel="stylesheet" href="cloud.css?v=4">\n</head>', count=1)
 
+# ---- Descargar la cotización como archivo PDF (public/quote-pdf.js) ----
+core = rep(core, """    function printCurrentQuote() {
+""", """    async function downloadQuoteDoc(q, meta) {
+        if (!TridexCloud.allow("pdf")) return;
+        const el = document.createElement("div");
+        el.innerHTML = buildPrintQuote(q, meta || {});
+        translateSubtree(el);
+        const en = currentLanguage === "en";
+        const number = ((el.querySelector(".pq-meta div") || {}).textContent || "").match(/COT-[\\d-]+/);
+        showToast(en ? "Preparing the PDF…" : "Preparando el PDF…");
+        try {
+            await QuotePdf.download(el, [en ? "Quote" : "Cotizacion", q.client, number ? number[0] : ""]);
+            showToast(en ? "⬇️ PDF downloaded" : "⬇️ PDF descargado");
+        } catch (e) {
+            console.error("quote-pdf", e);
+            showToast(en ? "⚠️ The PDF could not be created. Check your connection and try again." : "⚠️ No se pudo crear el PDF. Revisa tu conexión e intenta de nuevo.");
+        }
+    }
+
+    function downloadCurrentQuote() {
+        calculateQuote();
+        downloadQuoteDoc(currentQuote, { id: editingOrderId || Date.now(), date: localDateISO() });
+    }
+
+    function downloadOrderQuote(orderId) {
+        const o = appData.orders.find(x => Number(x.id) === Number(orderId));
+        if (o) downloadQuoteDoc(o, { id: o.id, date: o.date });
+    }
+
+    function printCurrentQuote() {
+""", count=1)
+core = rep(core, """<button type="button" class="btn btn-outline btn-sm" title="Imprimir o guardar la cotización en PDF" onclick="printOrderQuote(${Number(o.id)})">📄</button>""",
+"""<button type="button" class="btn btn-outline btn-sm" title="Descargar la cotización en PDF" aria-label="Descargar la cotización en PDF" onclick="downloadOrderQuote(${Number(o.id)})">⬇️</button>
+                    <button type="button" class="btn btn-outline btn-sm" title="Imprimir la cotización" aria-label="Imprimir la cotización" onclick="printOrderQuote(${Number(o.id)})">🖨️</button>""", count=1)
+core = rep(core, '"📄 Cotización en PDF / Imprimir": "📄 Quote PDF / Print"',
+    '"⬇️ Descargar cotización en PDF": "⬇️ Download quote as PDF", "🖨️ Imprimir cotización": "🖨️ Print quote", "Descargar la cotización en PDF": "Download the quote as PDF", "Imprimir la cotización": "Print the quote", "Saldo contra entrega": "Balance on delivery", "Gracias por tu confianza": "Thank you for your trust", "Esta cotización es válida por ": "This quote is valid for ", " días.": " days.", "Fecha:": "Date:", "N.º": "No.", "Impresión 3D en resina de alta definición": "High-definition resin 3D print", "Impresión 3D multicolor: ": "Multicolor 3D print: ", "Impresión 3D en ": "3D print in ", "Diseño / modelado 3D personalizado": "Custom 3D design / modeling"')
+html_part = rep(html_part, """<button type="button" class="btn btn-outline" onclick="printCurrentQuote()">📄 Cotización en PDF / Imprimir</button>""",
+"""<button type="button" class="btn btn-outline" onclick="downloadCurrentQuote()">⬇️ Descargar cotización en PDF</button>
+                        <button type="button" class="btn btn-outline" onclick="printCurrentQuote()">🖨️ Imprimir cotización</button>""", count=1)
+
 scripts = """<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=2"></script>
-<script src="cloud.js?v=5"></script>
+<script src="cloud.js?v=6"></script>
+<script src="quote-pdf.js?v=1"></script>
 """
 # hide app until cloud boot finishes (app-core shows it)
 open(OUT + "app.html", "w", encoding="utf-8").write(html_part + scripts + tail.lstrip())
