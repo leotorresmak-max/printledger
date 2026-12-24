@@ -28,6 +28,10 @@ window.TRIDEX_CONFIG = {
     taller: { monthly: 15, yearly: 150 }
   },
 
+  // Dirección que queda grabada en los códigos QR impresos. Si la cambias, los códigos
+  // nuevos usan la nueva; los ya impresos necesitan que la anterior siga funcionando.
+  qrBaseUrl: "https://printledger-gilt.vercel.app",
+
   supportEmail: "ltorres.globalnetwork@gmail.com",
   termsUrl: "terminos.html",
   privacyUrl: "privacidad.html"

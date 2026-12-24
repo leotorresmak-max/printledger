@@ -1,6 +1,7 @@
 {
   "outputDirectory": "public",
   "cleanUrls": false,
+  "rewrites": [{ "source": "/q/:code", "destination": "/api/qr?code=:code" }],
   "headers": [
     {
       "source": "/(.*)",
@@ -11,7 +12,7 @@
       ]
     },
     {
-      "source": "/(app-core.js|cloud.js|config.js)",
+      "source": "/(app-core.js|cloud.js|config.js|qr-codes.js)",
       "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
     }
   ]

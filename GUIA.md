@@ -87,6 +87,14 @@ Pega ahí `supabaseUrl` y `supabaseAnonKey`. La anon key es pública por diseño
 4. Al volver, el botón debe decir *Plan Pro*. Si no, revisa en Polar → Webhooks el registro de envíos.
 5. Cuando todo funcione, cambia a `POLAR_SERVER = production` con el token, webhook e ids de producto de polar.sh.
 
+## Códigos QR dinámicos
+
+El QR impreso lleva un enlace corto fijo (`/q/CODIGO`). Desde la pestaña **Códigos QR** decides a dónde lleva y si está activo, sin volver a imprimir.
+
+1. **Activarlo (una sola vez):** en Supabase → **SQL Editor → New query**, pega todo `supabase/qr.sql` y pulsa **Run**. No toca tus datos actuales.
+2. **Antes de imprimir en cantidad, define la dirección.** Es lo único que no se puede cambiar en un código impreso. Está en `qrBaseUrl`, en `public/config.js`. Si conectas un dominio propio en Vercel, ponla ahí primero. No borres ni renombres la dirección anterior mientras haya códigos impresos con ella.
+3. **La base de datos debe estar encendida.** El plan gratis de Supabase se pausa con poca actividad durante 7 días, y mientras esté pausado ningún QR abre. El plan Pro de Supabase no se pausa.
+
 ## Paso 7 · Pasar tus propios datos a la nube
 
 En tu gestor v15 actual pulsa **💾 Guardar Copia**. Luego, en la app nueva con tu cuenta, pulsa **📂 Cargar Copia** y elige ese archivo. Tus pedidos, inventario y clientes quedan en tu cuenta.
