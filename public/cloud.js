@@ -586,7 +586,16 @@
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.body.appendChild(s); });
   }
 
+  // Viene de escanear un QR sin activar: se recuerda por si primero hay que iniciar sesión (ver qr-codes.js).
+  function rememberScannedQr() {
+    const code = new URLSearchParams(location.search).get("qr");
+    if (!code) return;
+    history.replaceState(null, "", location.pathname);
+    if (/^[a-z0-9]{4,16}$/i.test(code)) localStorage.setItem("tridex_qr_pending", JSON.stringify({ code: code.toLowerCase(), at: Date.now() }));
+  }
+
   async function boot() {
+    rememberScannedQr();
     showBootScreen(`<div class="tdx-spinner"></div><p>${t("Cargando tu taller…", "Loading your workshop…")}</p>`);
     if (!CFG.supabaseUrl || CFG.supabaseUrl.includes("TU-PROYECTO") || !window.supabase) {
       showBootScreen(`<h2>⚙️ ${t("Falta configurar", "Setup needed")}</h2><p>${t("Completa config.js con los datos de Supabase (ver GUIA.md).", "Fill in config.js with your Supabase details (see GUIA.md).")}</p>`);
@@ -624,6 +633,7 @@
     injectAccountUI();
     try { installHelpers(); } catch (e) { console.error(e); }
     hideBootScreen();
+    loadScript("qr-codes.js?v=1").catch((e) => console.error("qr-codes", e));
     if (!(appData.settings && appData.settings.tourDone) && !new URLSearchParams(location.search).get("paid")) setTimeout(() => startTour(0), 500);
 
     // Volviendo del pago: revisar el plan unas veces mientras llega el aviso de Lemon Squeezy.
@@ -996,6 +1006,6 @@
     const back = el.querySelector("#tdxTourBack"); if (back) back.onclick = () => startTour(i - 1);
   }
 
-  window.TridexCloud = { startCheckout, openPortal, save, allow, confirmDialog, startTour, showHelp, showExampleValues, exampleValues, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
+  window.TridexCloud = { startCheckout, openPortal, save, allow, modal, closeModal, confirmDialog, startTour, showHelp, showExampleValues, exampleValues, onCurrencyChange, openAccount, openUpgrade, logout, limits, effectivePlan, refreshAccountUI, _state: state };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
