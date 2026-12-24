@@ -2798,7 +2798,8 @@
                 <td><div style="display:flex; gap:0.35rem; flex-wrap:nowrap;">
                     <button type="button" class="btn btn-primary btn-sm" title="Edición rápida de precio, cliente o cantidad" onclick="openQuickEditModal(${Number(o.id)})">✏️</button>
                     <button type="button" class="btn btn-outline btn-sm" title="Reabrir en la Calculadora" onclick="editOrderInCalculator(${Number(o.id)})">🧮</button>
-                    <button type="button" class="btn btn-outline btn-sm" title="Imprimir o guardar la cotización en PDF" onclick="printOrderQuote(${Number(o.id)})">📄</button>
+                    <button type="button" class="btn btn-outline btn-sm" title="Descargar la cotización en PDF" aria-label="Descargar la cotización en PDF" onclick="downloadOrderQuote(${Number(o.id)})">⬇️</button>
+                    <button type="button" class="btn btn-outline btn-sm" title="Imprimir la cotización" aria-label="Imprimir la cotización" onclick="printOrderQuote(${Number(o.id)})">🖨️</button>
                     <button type="button" class="btn btn-outline btn-sm" title="${o.stockDeducted ? "Ya se descontó del inventario" : "Descontar material e insumos del inventario"}" onclick="deductOrderFilament(${Number(o.id)})">${o.stockDeducted ? "✓ stock" : "📦 −stock"}</button>
                     <button type="button" class="btn btn-danger btn-sm" title="Eliminar pedido" onclick="deleteOrder(${Number(o.id)})">🗑️</button>
                 </div></td>
@@ -3107,6 +3108,33 @@
         setTimeout(() => window.print(), 60);
     }
 
+    async function downloadQuoteDoc(q, meta) {
+        if (!TridexCloud.allow("pdf")) return;
+        const el = document.createElement("div");
+        el.innerHTML = buildPrintQuote(q, meta || {});
+        translateSubtree(el);
+        const en = currentLanguage === "en";
+        const number = ((el.querySelector(".pq-meta div") || {}).textContent || "").match(/COT-[\d-]+/);
+        showToast(en ? "Preparing the PDF…" : "Preparando el PDF…");
+        try {
+            await QuotePdf.download(el, [en ? "Quote" : "Cotizacion", q.client, number ? number[0] : ""]);
+            showToast(en ? "⬇️ PDF downloaded" : "⬇️ PDF descargado");
+        } catch (e) {
+            console.error("quote-pdf", e);
+            showToast(en ? "⚠️ The PDF could not be created. Check your connection and try again." : "⚠️ No se pudo crear el PDF. Revisa tu conexión e intenta de nuevo.");
+        }
+    }
+
+    function downloadCurrentQuote() {
+        calculateQuote();
+        downloadQuoteDoc(currentQuote, { id: editingOrderId || Date.now(), date: localDateISO() });
+    }
+
+    function downloadOrderQuote(orderId) {
+        const o = appData.orders.find(x => Number(x.id) === Number(orderId));
+        if (o) downloadQuoteDoc(o, { id: o.id, date: o.date });
+    }
+
     function printCurrentQuote() {
         calculateQuote();
         printQuoteDoc(currentQuote, { id: editingOrderId || Date.now(), date: localDateISO() });
@@ -3331,7 +3359,7 @@
         "💧 Resina de impresión y lavado (": "💧 Printing resin and washing (", " totales)": " total)",
         "Insumos por categoría": "Supplies by category", "Buscar insumo…": "Search supply…", "Agregados a esta cotización": "Added to this quote",
         "＋ Agregar": "＋ Add", "✓ Actualizar": "✓ Update", "artículo(s)": "item(s)", "en esta cotización": "in this quote",
-        "💬 Enviar al WhatsApp del cliente": "💬 Send to customer's WhatsApp", "📄 Cotización en PDF / Imprimir": "📄 Quote PDF / Print",
+        "💬 Enviar al WhatsApp del cliente": "💬 Send to customer's WhatsApp", "⬇️ Descargar cotización en PDF": "⬇️ Download quote as PDF", "🖨️ Imprimir cotización": "🖨️ Print quote", "Descargar la cotización en PDF": "Download the quote as PDF", "Imprimir la cotización": "Print the quote", "Saldo contra entrega": "Balance on delivery", "Gracias por tu confianza": "Thank you for your trust", "Esta cotización es válida por ": "This quote is valid for ", " días.": " days.", "Fecha:": "Date:", "N.º": "No.", "Impresión 3D en resina de alta definición": "High-definition resin 3D print", "Impresión 3D multicolor: ": "Multicolor 3D print: ", "Impresión 3D en ": "3D print in ", "Diseño / modelado 3D personalizado": "Custom 3D design / modeling",
         "🔩 Nuevo insumo (argollas, imanes, empaque…)": "🔩 New supply (rings, magnets, packaging…)", "Nombre del insumo": "Supply name", "Nueva categoría": "New category", "Stock inicial": "Initial stock",
         "Stock mínimo (alerta)": "Minimum stock (alert)", "Color (opcional)": "Color (optional)", "➕ Guardar insumo": "➕ Save supply", "🔄 Recargar stock por lote": "🔄 Restock in batch",
         "📦 Insumos por categoría": "📦 Supplies by category", "Mínimo": "Minimum", "Contenido del frasco (ml)": "Bottle contents (ml)", "Contenido restante (ml)": "Remaining (ml)",

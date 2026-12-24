@@ -620,7 +620,7 @@
       return;
     }
 
-    await loadScript("app-core.js?v=3");
+    await loadScript("app-core.js?v=4");
     injectAccountUI();
     try { installHelpers(); } catch (e) { console.error(e); }
     hideBootScreen();
